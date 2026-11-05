@@ -627,7 +627,7 @@
       };
       return `
         <div class="pv-head"><h1>Notifications</h1></div>
-        <div class="grid grid-2">
+        <div class="grid grid-2 notif-grid">
           <div class="card"><div class="row-between"><h2>Recent</h2>${notifications.some((n) => !n.readAt) ? '<button class="btn-ghost btn-small" data-act="readAll">Mark all read</button>' : ""}</div>
             <div class="list" style="margin-top:10px">
               ${notifications.length ? notifications.map((n) => `<div class="list-item notif ${n.readAt ? "" : "is-unread"}" data-act="readOne" data-id="${n.id}">
@@ -637,7 +637,7 @@
           </div>
           <div class="card"><h2>What to notify me about</h2>
             <div class="table-wrap" style="margin-top:10px"><table class="pv-table"><thead><tr><th>Topic</th>${chans.map((c) => `<th>${titleCase(c)}</th>`).join("")}</tr></thead>
-              <tbody>${cats.map((c) => `<tr><td>${titleCase(c)}</td>${chans.map((ch) => `<td><input type="checkbox" data-act="pref" data-cat="${c}" data-chan="${ch}" ${prefOf(c, ch) ? "checked" : ""}></td>`).join("")}</tr>`).join("")}</tbody>
+              <tbody>${cats.map((c) => `<tr><td>${titleCase(c)}</td>${chans.map((ch) => `<td><label class="pv-switch"><input type="checkbox" data-act="pref" data-cat="${c}" data-chan="${ch}" aria-label="${titleCase(c)} via ${titleCase(ch)}" ${prefOf(c, ch) ? "checked" : ""}><span class="pv-switch-track" aria-hidden="true"></span></label></td>`).join("")}</tr>`).join("")}</tbody>
             </table></div>
           </div>
         </div>`;

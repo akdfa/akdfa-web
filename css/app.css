@@ -385,3 +385,27 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
 /* member photo on the digital card */
 .mcard-photo { position: relative; z-index: 1; display: block; width: 72px; height: 72px; margin-top: 18px; border-radius: 50%; object-fit: cover; border: 3px solid rgba(23, 19, 10, 0.55); background: #fff; }
 .mcard-photo + .mcard-name { margin-top: 10px; }
+
+/* On/off switch (notification preferences). The real checkbox stays in the DOM for keyboard + screen readers. */
+.pv-switch { position: relative; display: inline-block; width: 44px; height: 26px; cursor: pointer; vertical-align: middle; }
+.pv-switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; z-index: 1; }
+.pv-switch-track {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border-strong, var(--border));
+  transition: background 180ms ease, border-color 180ms ease;
+}
+.pv-switch-track::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--muted, #9a9a9a); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  transition: transform 180ms ease, background 180ms ease;
+}
+.pv-switch input:checked + .pv-switch-track { background: var(--gold, #d4af37); border-color: var(--gold, #d4af37); }
+.pv-switch input:checked + .pv-switch-track::after { transform: translateX(18px); background: #17130a; }
+.pv-switch input:focus-visible + .pv-switch-track { outline: 2px solid var(--gold-soft, #e8c963); outline-offset: 3px; }
+.pv-switch input:disabled + .pv-switch-track { opacity: 0.5; }
+:root[data-theme="light"] .pv-switch-track { background: rgba(0, 0, 0, 0.08); }
+@media (prefers-reduced-motion: reduce) { .pv-switch-track, .pv-switch-track::after { transition: none; } }
+
+/* Notifications: the preferences table needs ~440px for Topic + Push/Email/SMS, so when two columns would squeeze it,
+   stack "What to notify me about" below "Recent" instead of making the table scroll sideways. */
+.notif-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
