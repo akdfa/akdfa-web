@@ -188,3 +188,37 @@ test("unauthenticated and plain-member callers are refused before any scope logi
   assert.equal((await call("PATCH", "/events/e1", { body: { title: "x" } })).status, 401);
   assert.equal((await call("PATCH", "/events/e1", { as: member1, body: { title: "x" } })).status, 403);
 });
+
+/* ---------------- approve / transfer / fresh role ---------------- */
+test("members: /approve only works on PENDING applicants (not a back door around suspension)", async () => {
+  stub("member.findUnique", async () => ({ id: "m9", status: "SUSPENDED", unitId: "U1", districtId: "D1", role: "MEMBER" }));
+  stub("member.update", async () => ({ id: "m9" }));
+  assert.equal((await call("POST", "/members/m9/approve", { as: unit1 })).status, 400);
+  assert.equal(called("member.update").length, 0);
+});
+
+test("members: transfer stays inside the caller's district; State can move anywhere", async () => {
+  const m = { id: "m9", status: "ACTIVE", unitId: "U1", districtId: "D1", role: "MEMBER" };
+  stub("member.findUnique", async () => m);
+  stub("unit.findUnique", async ({ where }) => (where.id === "UX" ? { id: "UX", districtId: "D2", status: "APPROVED", name: "Far" } : { id: "U1B", districtId: "D1", status: "APPROVED", name: "Near" }));
+  stub("member.update", async ({ data }) => ({ ...m, ...data }));
+  stub("notification.createMany", async () => ({}));
+  stub("auditLog.create", async () => ({}));
+  assert.equal((await call("POST", "/members/m9/transfer", { as: unit1, body: { unitId: "U1B" } })).status, 403, "unit admin cannot");
+  assert.equal((await call("POST", "/members/m9/transfer", { as: district1, body: { unitId: "UX" } })).status, 403, "other district refused");
+  assert.equal((await call("POST", "/members/m9/transfer", { as: district1, body: { unitId: "U1B" } })).status, 200);
+  assert.equal((await call("POST", "/members/m9/transfer", { as: state, body: { unitId: "UX" } })).status, 200);
+});
+
+test("requireRole uses the live role: a demoted or suspended admin is refused despite a valid token", async () => {
+  const { prisma } = require("./helpers/api");
+  const orig = prisma.member.findFirst;
+  try {
+    prisma.member.findFirst = async () => ({ role: "MEMBER", status: "ACTIVE", districtId: "D1", unitId: "U1" });
+    assert.equal((await call("GET", "/members", { as: unit1 })).status, 403, "demoted");
+    prisma.member.findFirst = async () => ({ role: "UNIT_ADMIN", status: "SUSPENDED", districtId: "D1", unitId: "U1" });
+    assert.equal((await call("GET", "/members", { as: unit1 })).status, 403, "suspended");
+  } finally {
+    prisma.member.findFirst = orig;
+  }
+});

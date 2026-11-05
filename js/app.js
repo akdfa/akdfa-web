@@ -777,6 +777,12 @@
     return "";
   };
 
+  // "Move" a regular member to another unit (district/state admins). Admins must be demoted first, so only MEMBERs get it.
+  const moveButton = (m) =>
+    can("DISTRICT_ADMIN") && m.role === "MEMBER" && m.status !== "PENDING" && m.id !== me.id
+      ? ` <button class="btn-ghost btn-small" data-act="moveM" data-id="${m.id}" data-name="${esc(m.fullName)}" data-unit="${m.unitId}">Move</button>`
+      : "";
+
   R("/admin/members", "Members", {
     role: "UNIT_ADMIN",
     render: async () => {
@@ -820,7 +826,7 @@
             <td>${esc(m.unit?.name || m.unitId)}</td>
             <td><span class="pill ${m.status === "ACTIVE" ? "pill--ok" : m.status === "PENDING" ? "pill--warn" : "pill--bad"}">${titleCase(m.status)}</span></td>
             <td>${canRole ? `<select class="btn-ghost btn-small" data-act="setRole" data-id="${m.id}">${["MEMBER", "UNIT_ADMIN", "DISTRICT_ADMIN", "STATE_ADMIN"].map((r) => `<option ${r === m.role ? "selected" : ""}>${r}</option>`).join("")}</select>` : titleCase(m.role)}</td>
-            <td>${m.status === "PENDING" ? `<button class="btn-ghost btn-small" data-act="approveM" data-id="${m.id}">Approve</button> <button class="btn-ghost btn-small btn-danger" data-act="rejectM" data-id="${m.id}">Reject</button>` : (can("STATE_ADMIN") && m.role !== "MEMBER" ? `<button class="btn-ghost btn-small" data-act="resetPw" data-id="${m.id}" data-name="${esc(m.fullName)}">Reset password</button>` : "") + statusButtons(m)}</td>
+            <td>${m.status === "PENDING" ? `<button class="btn-ghost btn-small" data-act="approveM" data-id="${m.id}">Approve</button> <button class="btn-ghost btn-small btn-danger" data-act="rejectM" data-id="${m.id}">Reject</button>` : (can("STATE_ADMIN") && m.role !== "MEMBER" ? `<button class="btn-ghost btn-small" data-act="resetPw" data-id="${m.id}" data-name="${esc(m.fullName)}">Reset password</button>` : "") + statusButtons(m) + moveButton(m)}</td>
           </tr>`).join("")}</tbody></table></div>`
           : '<div class="empty">No members in this view.</div>'}`;
     },
@@ -849,6 +855,37 @@
             setMsg("addMemberMsg", err.status === 409 ? "That email or phone is already registered." : err.message, false);
             busy(add, false);
           }
+          return;
+        }
+        const mv = e.target.closest('[data-act="moveM"]');
+        if (mv) {
+          const { units } = await api.get("/units");
+          const options = (can("STATE_ADMIN") ? units : units.filter((u) => u.districtId === me.districtId)).filter((u) => u.id !== mv.dataset.unit);
+          if (!options.length) return toast("There is no other unit to move them to.", "error");
+          openModal(
+            "Move member",
+            `<p>Move <strong>${esc(mv.dataset.name)}</strong> to another unit. Their member number and status stay the same.</p>
+             <div class="pv-form">
+               <label>New unit<select id="moveUnit">${options.map((u) => `<option value="${u.id}">${esc(u.name)}</option>`).join("")}</select></label>
+               <button class="btn btn-primary" data-act="moveGo">Move member</button>
+               <div id="moveOut"></div>
+             </div>`,
+            (wrap) => {
+              wrap.querySelector('[data-act="moveGo"]').addEventListener("click", async (ev) => {
+                const btn = ev.currentTarget;
+                busy(btn, true, "Moving…");
+                try {
+                  await api.post(`/members/${mv.dataset.id}/transfer`, { unitId: wrap.querySelector("#moveUnit").value });
+                  toast("Member moved", "ok");
+                  closeModal();
+                  render();
+                } catch (err) {
+                  wrap.querySelector("#moveOut").innerHTML = `<p class="pv-msg pv-msg--error">${esc(err.message)}</p>`;
+                  busy(btn, false);
+                }
+              });
+            }
+          );
           return;
         }
         const rp = e.target.closest('[data-act="resetPw"]');

@@ -45,6 +45,11 @@ const people = {
   unit1b: { id: "uadmin1b", role: "UNIT_ADMIN", districtId: "D1", unitId: "U1B" },
   member1: { id: "member1", role: "MEMBER", districtId: "D1", unitId: "U1" },
 };
+// requireRole re-reads the caller from the DB (member.findFirst); by default answer with the person the token was minted for.
+prisma.member.findFirst = async ({ where }) => {
+  const p = Object.values(people).find((x) => x.id === where.id);
+  return p ? { role: p.role, status: "ACTIVE", districtId: p.districtId, unitId: p.unitId } : null;
+};
 const bearer = (p) => "Bearer " + signAccessToken(p);
 
 async function call(method, path, { as, body } = {}) {

@@ -11,21 +11,28 @@ test("role hierarchy ranks ascending", () => {
   assert.ok(RANK.DISTRICT_ADMIN < RANK.STATE_ADMIN);
 });
 
-test("requireRole passes for equal/higher, blocks lower", () => {
-  const run = (role, min) => {
-    let err = "unset";
-    requireRole(min)({ auth: { role } }, {}, (e) => (err = e));
-    return err;
-  };
-  assert.ok(!run("STATE_ADMIN", "DISTRICT_ADMIN")); // next() with no error
-  assert.ok(!run("DISTRICT_ADMIN", "DISTRICT_ADMIN"));
-  assert.equal(run("UNIT_ADMIN", "DISTRICT_ADMIN")?.statusCode, 403);
-  assert.equal(run("MEMBER", "UNIT_ADMIN")?.statusCode, 403);
+test("requireRole passes for equal/higher, blocks lower (using the live role from the DB)", async () => {
+  const prisma = require("../src/config/prisma");
+  const orig = prisma.member.findFirst;
+  let live;
+  prisma.member.findFirst = async () => ({ role: live, status: "ACTIVE", districtId: "D", unitId: "U" });
+  const run = (role, min) =>
+    new Promise((resolve) => {
+      live = role;
+      requireRole(min)({ auth: { id: "x", role } }, {}, (e) => resolve(e));
+    });
+  try {
+    assert.ok(!(await run("STATE_ADMIN", "DISTRICT_ADMIN"))); // next() with no error
+    assert.ok(!(await run("DISTRICT_ADMIN", "DISTRICT_ADMIN")));
+    assert.equal((await run("UNIT_ADMIN", "DISTRICT_ADMIN"))?.statusCode, 403);
+    assert.equal((await run("MEMBER", "UNIT_ADMIN"))?.statusCode, 403);
+  } finally {
+    prisma.member.findFirst = orig;
+  }
 });
 
-test("requireRole 401s without auth", () => {
-  let err = null;
-  requireRole("MEMBER")({}, {}, (e) => (err = e));
+test("requireRole 401s without auth", async () => {
+  const err = await new Promise((resolve) => requireRole("MEMBER")({}, {}, resolve));
   assert.equal(err.statusCode, 401);
 });
 

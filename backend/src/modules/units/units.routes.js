@@ -71,7 +71,7 @@ router.delete(
     const unit = await prisma.unit.findUnique({ where: { id: req.params.id }, include: { _count: { select: { members: true } } } });
     if (!unit) throw ApiError.notFound("Unit not found");
     if (unit._count.members > 0) {
-      throw ApiError.conflict(`${unit.name} still has ${unit._count.members} member${unit._count.members === 1 ? "" : "s"}. Move or remove them before deleting the unit.`);
+      throw ApiError.conflict(`${unit.name} still has ${unit._count.members} member${unit._count.members === 1 ? "" : "s"}. Move them to another unit (Members → Move) before deleting the unit.`);
     }
     await prisma.unit.delete({ where: { id: unit.id } });
     await logAudit(req.auth.id, "UNIT_DELETED", "Unit", unit.id, { name: unit.name, districtId: unit.districtId });

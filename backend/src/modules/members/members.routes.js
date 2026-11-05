@@ -13,7 +13,7 @@ const crypto = require("crypto");
 const env = require("../../config/env");
 const { hashPassword } = require("../../utils/password");
 const { sendMail } = require("../../utils/mail");
-const { assertCanManage, canViewMember, scopeOfMember } = require("../../middleware/scope");
+const { assertCanManage, canViewMember, scopeOfMember, scopeOfUnit } = require("../../middleware/scope");
 
 const router = Router();
 
@@ -212,6 +212,9 @@ router.post(
     if (!target) throw ApiError.notFound("Member not found");
     if (req.auth.role === "UNIT_ADMIN" && target.unitId !== req.auth.unitId) throw ApiError.forbidden();
     if (req.auth.role === "DISTRICT_ADMIN" && target.districtId !== req.auth.districtId) throw ApiError.forbidden();
+    // Approval is only for new applicants. Suspended/rejected/lapsed members have their own routes
+    // (reinstate / renew), so /approve must not be a back door around a suspension.
+    if (target.status !== "PENDING") throw ApiError.badRequest("Only pending applications can be approved");
 
     const member = await prisma.member.update({
       where: { id: req.params.id },
@@ -385,6 +388,33 @@ router.post(
       force: true,
     });
     await logAudit(req.auth.id, "MEMBER_REINSTATED", "Member", target.id, { newStatus: member.status });
+    res.json({ member: publicMember(member) });
+  })
+);
+
+// Move a member to another unit. State → any unit; district admin → between units of their own district.
+// The member keeps their status and number. Admins must be demoted first so no admin scope points at the wrong unit.
+router.post(
+  "/:id/transfer",
+  requireAuth,
+  requireRole("DISTRICT_ADMIN"),
+  validate({ body: z.object({ unitId: z.string().min(1) }) }),
+  asyncHandler(async (req, res) => {
+    const target = await prisma.member.findUnique({ where: { id: req.params.id } });
+    if (!target) throw ApiError.notFound("Member not found");
+    assertCanManage(req.auth, scopeOfMember(target), "You can only move members inside your own district");
+    if (target.id === req.auth.id) throw ApiError.badRequest("You cannot move yourself");
+    if (req.auth.role !== "STATE_ADMIN" && RANK[target.role] >= RANK[req.auth.role]) throw ApiError.forbidden("You cannot move an admin at or above your own level");
+    if (target.role === "UNIT_ADMIN") throw ApiError.badRequest("Change this unit admin's role to Member before moving them");
+
+    const unit = await prisma.unit.findUnique({ where: { id: req.body.unitId } });
+    if (!unit || unit.status !== "APPROVED") throw ApiError.badRequest("Choose an approved unit");
+    if (req.auth.role !== "STATE_ADMIN") assertCanManage(req.auth, scopeOfUnit(unit), "That unit is outside your district");
+    if (unit.id === target.unitId) throw ApiError.badRequest("Member is already in that unit");
+
+    const member = await prisma.member.update({ where: { id: target.id }, data: { unitId: unit.id, districtId: unit.districtId } });
+    await notify(member.id, { title: "Moved to a new unit", body: `You are now a member of ${unit.name}.`, category: "MEMBERSHIP", force: true });
+    await logAudit(req.auth.id, "MEMBER_TRANSFERRED", "Member", member.id, { fromUnitId: target.unitId, toUnitId: unit.id });
     res.json({ member: publicMember(member) });
   })
 );
