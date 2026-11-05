@@ -2466,6 +2466,8 @@
     }
     if (route.role && !can(route.role)) {
       view().innerHTML = '<div class="empty">You don\'t have access to this section.</div>';
+      $("#portalTitle").textContent = "No access";
+      setActiveNav();
       return;
     }
     currentRoute = route;
