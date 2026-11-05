@@ -1,0 +1,373 @@
+/* ==========================================================================
+   "Lewius" theme — the final visual layer for every page (public site + member app).
+   Loaded after style.css / app.css / pages.css / portal.css, so it restyles them through the tokens in
+   style.css :root and a set of component overrides. (File keeps its old name so the <link> tags don't change.)
+
+   Language: white canvas with a faint dot grid, zinc-100 cards, near-black ink, Satoshi set tight,
+   generous radii (16 controls · 24 cards/pills · 32 hero + sidebar), a floating dark profile-style sidebar,
+   sentence-case buttons, and one splash of colour: the green "available" dot (--live).
+   Dark theme flips through the same tokens.
+   ========================================================================== */
+
+/* ---------- canvas ---------- */
+html { background: var(--bg); }
+body {
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.55;
+  color: var(--text);
+  background:
+    radial-gradient(circle, rgba(var(--fg), 0.07) 1px, transparent 1.2px) 0 0 / 24px 24px,
+    var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+body::before, body.portal::before, body::after { display: none !important; }
+main, header, footer, .portal-shell, .portal-sidebar, .portal-main { position: relative; z-index: 1; }
+::selection { background: var(--text); color: var(--bg); }
+
+/* ---------- type ---------- */
+h1, h2, h3, h4, .hero h1, .section h2, .cta-card h2, .pv-head h1,
+.portal-view h1, .portal-view h2, .portal-view h3, .slide-copy h1, .slide-copy h2, .block-head h2, .cta-band h2,
+body.inner h1, body.inner h2, body.inner h3 {
+  font-family: var(--font);
+  font-weight: 500;
+  letter-spacing: -0.05em;
+  line-height: 1.02;
+}
+h1, h2, h3, h4 { color: var(--text); }
+.hero h1, .slide-copy h1, body.inner h1 { font-size: clamp(2.5rem, 7.5vw, 4.5rem); }
+.section h2, .cta-card h2, .block-head h2, .cta-band h2, body.inner .section h2 { font-size: clamp(2rem, 5vw, 3.2rem); }
+.pv-head h1 { font-size: clamp(1.9rem, 4vw, 2.6rem); }
+.card h2 { font-size: 1.15rem; letter-spacing: -0.035em; }
+.card h3 { letter-spacing: -0.03em; }
+p, li { letter-spacing: -0.02em; }
+.eyebrow, .tag, .stat span, .pv-table th, .portal-brand small, .hero-proof span, .portal-nav-group,
+body.inner .eyebrow {
+  font-family: var(--font);
+  font-weight: 500;
+  font-size: 0.8rem;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--muted-soft);
+}
+strong, b { font-weight: 700; }
+a { text-underline-offset: 3px; }
+
+/* ---------- buttons ---------- */
+.btn, .call-btn, .btn-ghost, .btn-outline, .btn-small, .btn-danger, .pv-tabs button,
+.portal-view .btn, .portal-view .btn-ghost, .portal-view .btn-small,
+body.inner .btn, body.inner .call-btn, body.inner .filter-btn,
+.slide-actions .pill, .cta-band .pill, .pill-link {
+  font-family: var(--font);
+  font-weight: 500;
+  font-size: 0.9rem;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  border-radius: 16px;
+  min-height: 44px;
+  padding: 10px 20px;
+  border: 0;
+  box-shadow: none;
+  transition: background var(--transition), color var(--transition), transform var(--transition), box-shadow var(--transition);
+}
+.btn-small, .portal-view .btn-small { min-height: 34px; padding: 6px 14px; font-size: 0.8rem; border-radius: 12px; }
+.btn:hover, .call-btn:hover, body.inner .btn:hover { transform: none; }
+.btn:active, .btn-ghost:active, .pv-tabs button:active { transform: scale(0.98); }
+
+/* primary: solid ink (white in dark mode) */
+.btn-primary, .call-btn, .portal-view .btn-primary, body.inner .btn-primary, body.inner .call-btn {
+  background: var(--text);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.btn-primary:hover, .call-btn:hover, .portal-view .btn-primary:hover, body.inner .btn-primary:hover {
+  background: var(--gold-soft);
+  color: var(--on-accent);
+}
+
+/* secondary: soft neutral chip */
+.btn-outline, .btn-ghost, .portal-view .btn-ghost, .pv-tabs button, body.inner .btn-outline, body.inner .btn-ghost,
+body.inner .filter-btn {
+  background: rgba(var(--fg), 0.06);
+  color: var(--text);
+  border: 0;
+}
+.btn-outline:hover, .btn-ghost:hover, .portal-view .btn-ghost:hover, .pv-tabs button:hover,
+body.inner .btn-outline:hover, body.inner .btn-ghost:hover, body.inner .filter-btn:hover {
+  background: rgba(var(--fg), 0.11);
+  color: var(--text);
+}
+.pv-tabs button, body.inner .filter-btn { border-radius: 100px; padding: 8px 18px; min-height: 40px; }
+.pv-tabs button.is-active, .pv-tabs button[aria-selected="true"], body.inner .filter-btn.is-active {
+  background: var(--text); color: var(--on-accent);
+}
+
+/* destructive */
+.btn-danger, .btn-ghost.btn-danger { background: rgba(220, 38, 38, 0.1); color: #dc2626; }
+.btn-danger:hover, .btn-ghost.btn-danger:hover { background: rgba(220, 38, 38, 0.18); color: #dc2626; }
+:root:not([data-theme="light"]) .btn-danger { color: #fca5a5; background: rgba(248, 113, 113, 0.12); }
+
+.btn:focus-visible, .btn-ghost:focus-visible, .pv-tabs button:focus-visible, a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--text); outline-offset: 2px;
+}
+.btn[disabled], .btn-ghost[disabled], button[disabled] { opacity: 0.45; cursor: not-allowed; }
+.link-button { background: none !important; color: var(--text) !important; padding: 0 !important; min-height: 0; text-decoration: underline; }
+
+/* square icon buttons (theme toggle, bell, menu) */
+.theme-toggle, .icon-btn, .nav-toggle, .portal-topbar button, .menu-toggle {
+  border-radius: 16px;
+  background: rgba(var(--fg), 0.06);
+  border: 0;
+  color: var(--text);
+}
+.theme-toggle:hover, .icon-btn:hover, .nav-toggle:hover, .portal-topbar button:hover { background: rgba(var(--fg), 0.11); }
+
+/* home: .pill is the button, .pill-light the primary one */
+.slide-actions .pill, .cta-band .pill { display: inline-flex; align-items: center; background: rgba(255, 255, 255, 0.16); color: #fff; backdrop-filter: blur(6px); }
+.slide-actions .pill:hover, .cta-band .pill:hover { background: rgba(255, 255, 255, 0.26); }
+.slide-actions .pill.pill-light, .cta-band .pill.pill-light, .pill-light { background: #fafafa; color: #09090b; border-radius: 24px; }
+.slide-actions .pill.pill-light:hover, .cta-band .pill.pill-light:hover, .pill-light:hover { background: #e4e4e7; color: #09090b; }
+
+/* ---------- forms ---------- */
+input, textarea, select,
+.pv-form input, .pv-form select, .pv-form textarea, .portal-view select,
+.portal-view input[type="text"], .portal-view input[type="search"],
+body.inner .demo-form input, body.inner .demo-form select, body.inner .demo-form textarea {
+  font-family: var(--font);
+  font-size: 0.95rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  background: var(--card-elevated);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  min-height: 48px;
+  padding: 12px 16px;
+  box-shadow: none;
+}
+input::placeholder, textarea::placeholder { color: var(--muted-soft); }
+input:hover, textarea:hover, select:hover { border-color: var(--border-strong); }
+input:focus, textarea:focus, select:focus,
+.pv-form input:focus, .pv-form select:focus, .pv-form textarea:focus, .portal-view select:focus,
+body.inner .demo-form input:focus, body.inner .demo-form select:focus, body.inner .demo-form textarea:focus {
+  outline: none;
+  border-color: var(--text);
+  background: var(--card-elevated);
+  box-shadow: 0 0 0 4px rgba(var(--fg), 0.08);
+}
+.demo-form label, .pv-form label, label, body.inner .demo-form label {
+  font-weight: 500;
+  font-size: 0.85rem;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--muted);
+}
+.demo-form, .pv-form { gap: 16px; }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--text); min-height: 0; width: 18px; height: 18px; }
+input[type="file"]::file-selector-button, .portal-view input[type="file"]::file-selector-button {
+  margin-right: 12px; padding: 7px 14px; border: 0; border-radius: 12px;
+  background: rgba(var(--fg), 0.08); color: var(--text);
+  font: 500 0.82rem var(--font); cursor: pointer;
+}
+.form-message--ok { color: var(--live); }
+.form-message--error { color: #dc2626; }
+input.btn-ghost, input[readonly] { text-transform: none; letter-spacing: -0.02em; font-size: 0.9rem; cursor: text; background: var(--card-elevated); border: 1px solid var(--border); }
+
+/* ---------- surfaces ---------- */
+.card, .stat, .table-wrap, .demo-form, .cta-card, .map-placeholder, .contact-card, .info-card,
+.unit-card, .news-card, .sponsor-card, .glance div, .honours > *, .video-card,
+.portal-view .card, .portal-view .stat, .portal-view .table-wrap,
+body.inner .glass-card, body.inner .principle-card, body.inner .timeline-item, body.inner .event-card,
+body.inner .demo-form, body.inner .unit-browser, body.inner .feature-card, body.inner .cta-card,
+body.inner .unit-helper, body.inner .activity-card, body.inner .press-block {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.demo-form, body.inner .demo-form, body.inner .unit-browser, body.inner .cta-card { border-radius: 32px; }
+.list-item, .portal-view .list-item { background: var(--card-elevated); border: 1px solid var(--border); border-radius: 18px; }
+.card:hover, body.inner .glass-card:hover, body.inner .principle-card:hover, body.inner .event-card:hover { transform: none; border-color: var(--border-strong); }
+.list-item.is-unread, .notif.is-unread, .portal-view .list-item.is-unread { border-left: 3px solid var(--live); background: var(--card-elevated); }
+.stat strong, .glance strong, .honours b { font-family: var(--font); font-weight: 500; letter-spacing: -0.05em; color: var(--text); }
+.stat strong { font-size: 2.1rem; }
+.glance strong { font-size: 2.6rem; }
+hr { border-color: var(--border); }
+
+/* sub-surfaces inside cards */
+body.inner .unit-card, body.inner .district-unit, body.inner .event-date { background: var(--card-elevated); border: 1px solid var(--border); border-radius: 18px; }
+body.inner .unit-card:hover, body.inner .unit-card.is-active, body.inner .unit-card[aria-pressed="true"] { border-color: var(--text); }
+body.inner .principle-icon, body.inner .social-icon { background: var(--card-elevated); border: 1px solid var(--border); color: var(--text); border-radius: 14px; }
+body.inner .sponsor-slot { border-radius: 24px; border-color: var(--border-strong); }
+body.inner .gallery-tile { border-radius: 28px; border: 0; }
+body.inner .masonry-grid { gap: 14px; }
+
+/* ---------- chips, pills, badges ---------- */
+.portal-view .pill, .pill--ok, .pill--warn, .pill--bad, .badge, .tag, .badge-chip, body.inner .badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  border-radius: 100px;
+  border: 0;
+  background: rgba(var(--fg), 0.06);
+  color: var(--text);
+  font-weight: 500;
+  font-size: 0.78rem;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  padding: 5px 12px;
+}
+.pill--ok { background: rgba(9, 176, 1, 0.12); color: var(--live); }
+.pill--ok::before, .pill--warn::before, .pill--bad::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.pill--warn { background: rgba(217, 119, 6, 0.12); color: #b45309; }
+:root:not([data-theme="light"]) .pill--warn { color: #fbbf24; }
+.pill--bad { background: rgba(220, 38, 38, 0.1); color: #dc2626; }
+:root:not([data-theme="light"]) .pill--bad { color: #fca5a5; }
+.tag { color: var(--text); }
+.badge-chip i { color: var(--text); }
+
+/* ---------- public header: a floating soft pill bar ---------- */
+.site-header, body.portal .site-header {
+  position: sticky; top: 12px; z-index: 60;
+  width: min(1240px, calc(100% - 24px));
+  margin: 12px auto 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--header-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: none;
+}
+.site-header.is-scrolled { background: var(--header-bg); border: 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08); }
+.nav-links a, .nav-links > * {
+  font-family: var(--font);
+  font-weight: 500;
+  font-size: 0.9rem;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  color: var(--muted);
+  border-radius: 16px;
+}
+.nav-links a:hover { color: var(--text); background: rgba(var(--fg), 0.06); }
+.nav-links a[aria-current="true"], body.portal .nav-links a[aria-current="true"] { color: var(--text); background: var(--card-elevated); }
+.brand, .brand span, .brand strong { font-family: var(--font); font-weight: 700; letter-spacing: -0.04em; color: var(--text); }
+.quick-links a { font-weight: 500; letter-spacing: -0.03em; }
+
+/* ---------- member app: floating dark profile-style sidebar ---------- */
+.portal-shell { grid-template-columns: 296px 1fr; }
+.portal-sidebar {
+  position: sticky; top: 12px; align-self: start;
+  height: calc(100vh - 24px);
+  margin: 12px 0 12px 12px;
+  padding: 18px 14px;
+  border: 0;
+  border-radius: 32px;
+  background: #151515;
+  color: #fafafa;
+  box-shadow: 0 12px 20px rgba(0, 0, 0, 0.2), 0 5px 12px rgba(0, 0, 0, 0.35);
+  backdrop-filter: none;
+}
+.portal-brand { border-bottom: 1px solid rgba(255, 255, 255, 0.08); color: #fafafa; }
+.portal-brand strong { font-weight: 700; letter-spacing: -0.04em; color: #fafafa; }
+.portal-brand small { color: #a1a1aa; }
+.portal-nav a { border-radius: 16px; font-weight: 500; font-size: 0.92rem; letter-spacing: -0.02em; color: #a1a1aa; padding: 10px 12px; }
+.portal-nav a i { color: #71717a; }
+.portal-nav a:hover { background: rgba(255, 255, 255, 0.06); color: #fafafa; }
+.portal-nav a:hover i { color: #fafafa; }
+.portal-nav a.is-active { background: #27272a; color: #fafafa; box-shadow: inset 0 3px 1px rgba(255, 255, 255, 0.08); }
+.portal-nav a.is-active i { color: #fafafa; }
+.portal-nav-group, .portal-nav .group-label { color: #71717a; }
+.portal-sidebar-foot { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.portal-sidebar .btn, .portal-sidebar .btn-ghost, .portal-sidebar .btn-block {
+  background: #f4f4f5; color: #09090b; border-radius: 16px;
+  box-shadow: 0 2px 10px rgba(255, 255, 255, 0.25);
+}
+.portal-sidebar .btn:hover, .portal-sidebar .btn-ghost:hover { background: #ffffff; color: #09090b; }
+.portal-topbar { background: var(--header-bg); border-bottom: 0; backdrop-filter: blur(16px); margin: 12px 12px 0; border-radius: 24px; }
+.portal-topbar-title { font-weight: 700; letter-spacing: -0.04em; }
+
+/* ---------- tables ---------- */
+.pv-table { border-collapse: collapse; }
+.pv-table th { background: transparent; font-size: 0.8rem; border-bottom: 1px solid var(--border); }
+.pv-table td { border-bottom: 1px solid var(--border); }
+.pv-table tbody tr:hover td { background: rgba(var(--fg), 0.03); }
+.pv-table tbody tr:last-child td { border-bottom: 0; }
+
+/* ---------- modal ---------- */
+.modal, .modal-card, .pv-modal, dialog { background: var(--card-elevated); border: 1px solid var(--border); border-radius: 32px; box-shadow: var(--shadow); color: var(--text); }
+.modal-backdrop, .pv-modal-backdrop { background: rgba(9, 9, 11, 0.55); backdrop-filter: blur(6px); }
+
+/* ---------- toasts / polls ---------- */
+.toast { border-radius: 16px; font-weight: 500; letter-spacing: -0.02em; }
+.poll-bar { background: var(--card-elevated); border-radius: 14px; }
+.poll-bar-fill { background: rgba(var(--fg), 0.1); }
+
+/* ---------- membership card: a dark profile card ---------- */
+.mcard {
+  border-radius: 32px; color: #fafafa;
+  background: linear-gradient(145deg, #27272a, #151515 60%);
+  box-shadow: 0 12px 20px rgba(0, 0, 0, 0.2), 0 5px 12px rgba(0, 0, 0, 0.35);
+}
+.mcard::after { background: rgba(255, 255, 255, 0.05); }
+.mcard-name, .mcard-grid strong { color: #fafafa; }
+.mcard-org, .mcard-role, .mcard-grid span { color: #a1a1aa; opacity: 1; }
+.mcard-photo { border-color: rgba(255, 255, 255, 0.15); }
+.mcard--inactive { background: #27272a; color: #a1a1aa; }
+
+/* ---------- home: dark rounded hero + CTA ---------- */
+.slides { border-radius: 32px; }
+.slide { background: #151515; }
+.slide::before { display: none; }
+.slide::after { background: linear-gradient(90deg, rgba(9, 9, 11, 0.7), rgba(9, 9, 11, 0.2) 55%, rgba(9, 9, 11, 0)); }
+.slide > img.slide-contain { background: none; }
+.slide-copy h1, .slide-copy h2, .slide-copy p { color: #fafafa; }
+.slide-copy p { opacity: 0.82; }
+.slide .tag { background: rgba(255, 255, 255, 0.14); color: #fafafa; }
+body.portal .cta-band, body.inner .cta-card {
+  background: #151515; color: #fafafa; border: 0; border-radius: 32px;
+  box-shadow: 0 12px 20px rgba(0, 0, 0, 0.12), 0 5px 12px rgba(0, 0, 0, 0.2);
+}
+body.portal .cta-band h2, body.inner .cta-card h2 { color: #fafafa; font-weight: 500; letter-spacing: -0.05em; }
+body.portal .cta-band p, body.inner .cta-card p { color: #a1a1aa; opacity: 1; }
+body.inner .cta-card .btn-primary { background: #fafafa; color: #09090b; }
+body.inner .cta-card .btn-outline, body.inner .cta-card .btn-ghost { background: rgba(255, 255, 255, 0.12); color: #fafafa; }
+.arrow { background: rgba(var(--fg), 0.08); color: var(--text); }
+.arrow:hover { background: var(--text); color: var(--on-accent); }
+.dots button { background: rgba(var(--fg), 0.2); }
+.dots button.is-active { background: var(--text); }
+
+/* ---------- footer ---------- */
+.site-footer, footer, body.inner .footer { border-top: 1px solid var(--border); background: transparent; }
+.site-footer a, footer a { color: var(--muted); }
+.site-footer a:hover, footer a:hover { color: var(--text); }
+
+/* ---------- switches: soft track, green when on ---------- */
+.pv-switch-track { background: rgba(var(--fg), 0.12); border: 0; border-radius: 999px; }
+.pv-switch-track::after { background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.pv-switch input:checked + .pv-switch-track { background: var(--live); border: 0; }
+.pv-switch input:checked + .pv-switch-track::after { background: #fff; }
+.pv-switch input:focus-visible + .pv-switch-track { outline: 2px solid var(--text); outline-offset: 3px; }
+
+/* ---------- scrollbars ---------- */
+* { scrollbar-width: thin; scrollbar-color: rgba(var(--fg), 0.2) transparent; }
+
+/* leftovers from the old coloured glows: keep them clean and neutral */
+.login-visual { background: var(--card); border: 1px solid var(--border); border-radius: 32px; }
+.login-visual img { filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.28)); }
+.reg-badge { background: var(--card-elevated); color: var(--text); border: 1px solid var(--border); border-radius: 100px; font-weight: 500; letter-spacing: -0.01em; }
+
+/* ---------- member sidebar: let the whole menu run down the page (desktop) ----------
+   The old fixed-height sidebar hid everything below "Store" (the whole Committee group) inside a scroll area with
+   no visible scrollbar. Now it grows with its content and scrolls with the page; "Sign out" sits at the end. */
+@media (min-width: 961px) {
+  .portal-sidebar {
+    position: relative; top: auto;
+    height: auto;
+    min-height: calc(100vh - 24px);
+  }
+  .portal-nav { overflow: visible; flex: 1 1 auto; }
+}
+
+/* checkbox + text rows inside forms ("Publish immediately", "Show on the public sponsors page", ...) */
+.pv-form label.row, .demo-form label.row { display: flex; flex-direction: row; align-items: center; gap: 10px; }

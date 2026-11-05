@@ -5,11 +5,12 @@
   var mq = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
   var saved = null;
   try { saved = localStorage.getItem(KEY); } catch (e) {}
-  var current = function () { return saved || (mq && mq.matches ? "light" : "dark"); };
+  // Light is the default look; the toggle offers dark.
+  var current = function () { return saved || "light"; };
   var apply = function () {
     root.setAttribute("data-theme", current());
     var meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute("content", current() === "light" ? "#ffffff" : "#0c0c0d");
+    if (meta) meta.setAttribute("content", current() === "light" ? "#ffffff" : "#09090b");
     var b = document.querySelector(".theme-toggle");
     if (b) {
       var light = current() === "light";
@@ -19,7 +20,6 @@
     }
   };
   apply();
-  if (mq && mq.addEventListener) mq.addEventListener("change", function () { if (!saved) apply(); });
 
   document.addEventListener("DOMContentLoaded", function () {
     var b = document.createElement("button");

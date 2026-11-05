@@ -114,4 +114,99 @@ router.get(
   })
 );
 
+// The State Committee landing dashboard: everything they need on one screen — membership health, money, what
+// needs their attention, per-district status, upcoming events and the latest admin activity.
+router.get(
+  "/state-dashboard",
+  requireAuth,
+  requireRole("STATE_ADMIN"),
+  asyncHandler(async (req, res) => {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const yearStart = new Date(now.getFullYear(), 0, 1);
+    const in30 = new Date(now.getTime() + 30 * 86400000);
+    const PAID_ORDERS = ["PAID", "PROCESSING", "SHIPPED", "DELIVERED"];
+    const sum = (agg) => Number(agg._sum.amount || 0);
+
+    const [
+      statusRows, roleRows, newThisMonth, expiringSoon, unitCount,
+      feeTotal, feeYear, feeMonth, feesPending, sponsorPaid, sponsorOpen,
+      orderRows, orderRevenue, openFeedback, upcoming, pendingMembers, audit,
+      districts, districtMemberRows, reportsThisMonth, pollsOpen, newsCount,
+    ] = await Promise.all([
+      prisma.member.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.member.groupBy({ by: ["role"], _count: { _all: true }, where: { status: "ACTIVE" } }),
+      prisma.member.count({ where: { joinedAt: { gte: monthStart } } }),
+      prisma.member.count({ where: { status: "ACTIVE", membershipExpiresAt: { gte: now, lte: in30 } } }),
+      prisma.unit.count({ where: { status: "APPROVED" } }),
+      prisma.membershipFee.aggregate({ _sum: { amount: true }, where: { status: "SUCCESS" } }),
+      prisma.membershipFee.aggregate({ _sum: { amount: true }, where: { status: "SUCCESS", paidAt: { gte: yearStart } } }),
+      prisma.membershipFee.aggregate({ _sum: { amount: true }, where: { status: "SUCCESS", paidAt: { gte: monthStart } } }),
+      prisma.membershipFee.count({ where: { status: "PENDING" } }),
+      prisma.sponsorPayment.aggregate({ _sum: { amount: true }, where: { status: "SUCCESS" } }),
+      prisma.sponsorPayment.count({ where: { status: "PENDING" } }),
+      prisma.order.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.order.aggregate({ _sum: { totalAmount: true }, where: { status: { in: PAID_ORDERS } } }),
+      prisma.feedback.count({ where: { status: "OPEN" } }),
+      prisma.event.findMany({
+        where: { status: "APPROVED", startsAt: { gte: now } },
+        orderBy: { startsAt: "asc" }, take: 5,
+        select: { id: true, title: true, type: true, startsAt: true, location: true, district: { select: { name: true } }, _count: { select: { rsvps: true } } },
+      }),
+      prisma.member.findMany({
+        where: { status: "PENDING" }, orderBy: { joinedAt: "asc" }, take: 6,
+        select: { id: true, fullName: true, memberNumber: true, joinedAt: true, unit: { select: { name: true } }, district: { select: { name: true } } },
+      }),
+      prisma.auditLog.findMany({
+        orderBy: { createdAt: "desc" }, take: 8,
+        select: { id: true, action: true, entityType: true, createdAt: true, actor: { select: { fullName: true, role: true } } },
+      }),
+      prisma.district.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, code: true, _count: { select: { units: true } } } }),
+      prisma.member.groupBy({ by: ["districtId", "status"], _count: { _all: true } }),
+      prisma.districtActivityReport.findMany({ where: { month: { gte: monthStart } }, select: { districtId: true } }),
+      prisma.poll.count({ where: { OR: [{ closesAt: null }, { closesAt: { gt: now } }] } }),
+      prisma.newsPost.count({ where: { publishedAt: { not: null } } }),
+    ]);
+
+    const count = (rows, key, val) => rows.filter((r) => r[key] === val).reduce((n, r) => n + r._count._all, 0);
+    const members = Object.fromEntries(["PENDING", "ACTIVE", "LAPSED", "SUSPENDED", "REJECTED"].map((st) => [st.toLowerCase(), count(statusRows, "status", st)]));
+    members.total = Object.values(members).reduce((a, b) => a + b, 0);
+    const reported = new Set(reportsThisMonth.map((r) => r.districtId));
+    const orders = Object.fromEntries(orderRows.map((r) => [r.status, r._count._all]));
+
+    res.json({
+      generatedAt: now,
+      members: { ...members, newThisMonth, expiringSoon },
+      structure: {
+        districts: districts.length,
+        units: unitCount,
+        admins: { state: count(roleRows, "role", "STATE_ADMIN"), district: count(roleRows, "role", "DISTRICT_ADMIN"), unit: count(roleRows, "role", "UNIT_ADMIN") },
+      },
+      money: {
+        feesTotal: sum(feeTotal), feesThisYear: sum(feeYear), feesThisMonth: sum(feeMonth), feesPending,
+        sponsorReceived: sum(sponsorPaid), sponsorRequestsOpen: sponsorOpen,
+        storeRevenue: Number(orderRevenue._sum.totalAmount || 0),
+      },
+      attention: {
+        pendingApprovals: members.pending,
+        openFeedback,
+        ordersToProcess: (orders.PAID || 0) + (orders.PROCESSING || 0),
+        districtsWithoutReport: districts.filter((d) => !reported.has(d.id)).map((d) => d.name),
+        lapsedMembers: members.lapsed,
+        expiringSoon,
+      },
+      content: { newsPublished: newsCount, openPolls: pollsOpen, upcomingEvents: upcoming },
+      pendingMembers,
+      recentActivity: audit,
+      districts: districts.map((d) => ({
+        id: d.id, name: d.name, code: d.code, units: d._count.units,
+        members: districtMemberRows.filter((r) => r.districtId === d.id).reduce((n, r) => n + r._count._all, 0),
+        active: districtMemberRows.filter((r) => r.districtId === d.id && r.status === "ACTIVE").reduce((n, r) => n + r._count._all, 0),
+        pending: districtMemberRows.filter((r) => r.districtId === d.id && r.status === "PENDING").reduce((n, r) => n + r._count._all, 0),
+        reportSubmitted: reported.has(d.id),
+      })),
+    });
+  })
+);
+
 module.exports = router;

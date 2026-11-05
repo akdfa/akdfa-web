@@ -108,7 +108,7 @@
       description: order.description || "AKDFA payment",
       order_id: order.orderId,
       prefill: { name: me.fullName, email: me.email, contact: me.phone },
-      theme: { color: "#d4af37" },
+      theme: { color: "#09090b" },
       handler: async (resp) => {
         try {
           await api.post("/payments/verify", {
@@ -128,23 +128,27 @@
 
   /* ---- navigation config --------------------------------------- */
   const NAV = [
-    { group: "Membership", items: [
+    { group: "Overview", role: "STATE_ADMIN", items: [
+      ["#/admin/overview", "Dashboard", "fa-gauge-high", "STATE_ADMIN"],
+    ]},
+    { group: "Membership", hideForState: true, items: [
       ["#/", "Dashboard", "fa-gauge-high"],
       ["#/card", "Digital Card", "fa-id-card"],
       ["#/profile", "Profile & Badges", "fa-user"],
       ["#/membership", "Membership Fee", "fa-receipt"],
     ]},
-    { group: "Community", items: [
+    { group: "Community", stateGroup: "Account", stateOnly: ["#/notifications", "#/account"], items: [
       ["#/feed", "News Feed", "fa-newspaper"],
       ["#/events", "Events", "fa-calendar-days"],
       ["#/polls", "Polls", "fa-square-poll-vertical"],
       ["#/feedback", "Feedback", "fa-comment-dots"],
       ["#/notifications", "Notifications", "fa-bell"],
+      ["#/account", "Change password", "fa-key", "STATE_ADMIN"],
     ]},
     { group: "Cricket", items: [
       ["#/cricket", "Cricket Hub", "fa-baseball"],
     ]},
-    { group: "Store", items: [
+    { group: "Store", onlyMember: true, items: [
       ["#/store", "AKDFA Store", "fa-shirt"],
       ["#/orders", "My Orders", "fa-box"],
     ]},
@@ -161,7 +165,6 @@
       ["#/admin/documents", "Documents", "fa-folder-open", "DISTRICT_ADMIN"],
     ]},
     { group: "State Committee", role: "STATE_ADMIN", items: [
-      ["#/admin/overview", "State Overview", "fa-chart-line", "STATE_ADMIN"],
       ["#/admin/all-reports", "District Reports", "fa-folder-tree", "STATE_ADMIN"],
       ["#/admin/roles", "Roles & Audit", "fa-user-shield", "STATE_ADMIN"],
       ["#/admin/store-admin", "Store Products", "fa-tags", "STATE_ADMIN"],
@@ -169,9 +172,16 @@
     ]},
   ];
 
+  // The shop is for regular members only; committee accounts manage it from Store Orders / Store Products instead.
+  const MEMBER_ONLY_ROUTES = new Set(["/store", "/orders"]);
+  const STATE_HIDDEN_ROUTES = new Set(["/feed", "/events", "/polls", "/feedback", "/card", "/membership"]);
+
   function buildNav() {
     const nav = $("#portalNav");
-    nav.innerHTML = NAV.filter((g) => !g.role || can(g.role))
+    const isState = me.role === "STATE_ADMIN";
+    nav.innerHTML = NAV.filter((g) => (!g.role || can(g.role)) && !(g.hideForState && isState) && !(g.onlyMember && me.role !== "MEMBER"))
+      // State Committee: the Community group shrinks to just Notifications, under the label "Account".
+      .map((g) => (isState && g.stateOnly ? { ...g, group: g.stateGroup || g.group, items: g.items.filter((it) => g.stateOnly.includes(it[0])) } : g))
       .map((g) => {
         const items = g.items
           .filter((it) => !it[3] || can(it[3]))
@@ -761,6 +771,38 @@
     },
   });
 
+  /* ---------- Account (State Committee: change password, since they have no member Profile page) ---------- */
+  R("/account", "Change password", {
+    role: "STATE_ADMIN",
+    render: async () => `
+      <div class="pv-head"><h1>Change password</h1><p>Signs you out on your other devices.</p></div>
+      <div class="card" style="max-width:420px"><h2>Change password</h2>
+        <div class="pv-form" id="pwForm" style="margin-top:10px">
+          <label>Current password<input type="password" name="currentPassword" autocomplete="current-password"></label>
+          <label>New password<input type="password" name="newPassword" autocomplete="new-password" minlength="8"></label>
+          <button class="btn btn-primary" data-act="changePw">Update password</button><span class="pv-msg" id="pwMsg"></span>
+        </div>
+      </div>`,
+    after: () => {
+      view().addEventListener("click", async (e) => {
+        const pw = e.target.closest('[data-act="changePw"]');
+        if (!pw) return;
+        const d = readForm($("#pwForm"));
+        if (!d.currentPassword || !d.newPassword || d.newPassword.length < 8) {
+          return setMsg("pwMsg", "Enter your current password and a new one (8+ chars).", false);
+        }
+        busy(pw, true, "Updating…");
+        try {
+          const r = await api.post("/auth/change-password", d);
+          api.session.set(r); // rotated tokens
+          setMsg("pwMsg", "Password updated. Other devices have been signed out.", true);
+          $("#pwForm").querySelectorAll("input").forEach((i) => (i.value = ""));
+        } catch (err) { setMsg("pwMsg", err.message, false); }
+        finally { busy(pw, false); }
+      });
+    },
+  });
+
   /* ================================================================
    * COMMITTEE (admin) ROUTES
    * ============================================================== */
@@ -802,7 +844,7 @@
       return `
         <div class="pv-head"><h1>Members</h1><p>${can("STATE_ADMIN") ? "Every member across the state." : can("DISTRICT_ADMIN") ? "Members in your district." : "Members in your unit."}</p></div>
         <div class="grid grid-2" style="margin-bottom:18px">
-          <div class="card"><h2>Add a member</h2>
+          <div class="card" data-popup="Add a member"><h2>Add a member</h2>
             <p class="card-muted">For people who joined in person. They're active straight away and get a link to set their own password.</p>
             <div class="pv-form" id="addMemberForm" style="margin-top:10px">
               <label>Full name<input name="fullName" autocomplete="off"></label>
@@ -998,7 +1040,7 @@
       return `
         <div class="pv-head"><h1>Units</h1><p>The units shown on the website. Only the State Committee adds or removes them.</p></div>
         <div class="grid grid-2">
-          <div class="card"><h2>Add a unit</h2>
+          <div class="card" data-popup="Add a unit"><h2>Add a unit</h2>
             <div class="pv-form" id="unitForm" style="margin-top:10px">
               <label>District<select name="districtId">${ds.map((d) => `<option value="${d.id}">${esc(d.name)}</option>`).join("")}</select></label>
               <label>Name<input name="name" placeholder="e.g. Fort Kochi Unit"></label>
@@ -1055,7 +1097,7 @@
         <div class="pv-head"><h1>${canNews ? "News / Events / Polls" : "Polls"}</h1><p>${canNews ? "News and events are published by the State Committee (they appear on the website). Polls go to your feed." : "Create polls for your members. News and events are published by the State Committee."}</p></div>
         <div class="pv-tabs">${canNews ? '<button class="is-active" data-tab="news">News</button>' : ""}${canNews ? '<button data-tab="event">Event</button>' : ""}<button data-tab="poll"${canNews ? "" : ' class="is-active"'}>Poll</button></div>
 
-        ${canNews ? `<div data-panel="news"><div class="card"><h2>New post</h2>
+        ${canNews ? `<div data-panel="news"><div class="card" data-popup="New post"><h2>New post</h2>
           <div class="pv-form" id="newsForm" style="margin-top:10px">
             <label>Title<input name="title"></label>
             <label>Body<textarea name="body"></textarea></label>
@@ -1070,7 +1112,7 @@
           <div class="card" style="margin-top:14px"><h2>Recent posts</h2><div id="newsList" class="list"></div></div>
         </div>` : ""}
 
-        ${canNews ? `        <div data-panel="event" hidden><div class="card"><h2>New event</h2>
+        ${canNews ? `        <div data-panel="event" hidden><div class="card" data-popup="New event"><h2>New event</h2>
           <div class="pv-form" id="evtForm" style="margin-top:10px">
             <label>Title<input name="title"></label>
             <div class="form-row">
@@ -1117,7 +1159,7 @@
           </div>
         </div>` : ""}
 
-        <div data-panel="poll"${canNews ? " hidden" : ""}><div class="card"><h2>New poll</h2>
+        <div data-panel="poll"${canNews ? " hidden" : ""}><div class="card" data-popup="New poll"><h2>New poll</h2>
           <div class="pv-form" id="pollForm" style="margin-top:10px">
             <label>Question<input name="question"></label>
             <label>Options (one per line)<textarea name="options" placeholder="Yes&#10;No&#10;Maybe"></textarea></label>
@@ -1319,7 +1361,7 @@
             <button class="btn btn-primary" data-act="postResult">Save result</button><span class="pv-msg" id="resMsg"></span>
           </div>
         </div>
-        <div class="card" style="margin-top:16px"><h2>Create trial</h2>
+        <div class="card" style="margin-top:16px" data-popup="Create a trial"><h2>Create trial</h2>
           <div class="pv-form" id="trialForm" style="margin-top:10px">
             <label>Team<select name="teamId">${teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select></label>
             <div class="form-row"><label>When<input type="datetime-local" name="scheduledAt"></label><label>Location<input name="location"></label></div>
@@ -1420,7 +1462,7 @@
       return `
         <div class="pv-head"><h1>Sponsors &amp; Local Logs</h1><p>${can("STATE_ADMIN") ? "Sponsors you add appear on the public Sponsors page." : "The State Committee adds sponsors. You can keep your district's sponsorship log."}</p></div>
         <div class="grid grid-2">
-          ${can("STATE_ADMIN") ? `          <div class="card"><h2>Add sponsor</h2>
+          ${can("STATE_ADMIN") ? `          <div class="card" data-popup="Add a sponsor"><h2>Add sponsor</h2>
             <div class="pv-form" id="spForm" style="margin-top:10px">
               <label>Name<input name="name"></label>
               <label>Logo<input type="file" id="spLogo" accept="image/*"></label>
@@ -1430,7 +1472,7 @@
               <button class="btn btn-primary" data-act="addSponsor">Add</button><span class="pv-msg" id="spMsg"></span>
             </div>
           </div>` : ""}
-          <div class="card"><h2>Log local sponsorship / expense</h2>
+          <div class="card" data-popup="Log sponsorship / expense"><h2>Log local sponsorship / expense</h2>
             <div class="pv-form" id="logForm" style="margin-top:10px">
               <label>Sponsor / payee<input name="sponsorName"></label>
               <div class="form-row"><label>Amount (₹)<input type="number" name="amount"></label>
@@ -1569,7 +1611,7 @@
         : "";
       return `
         <div class="pv-head"><h1>Official Documents</h1><p>Bylaws, meeting minutes and circulars. Files are stored privately — access follows the visibility you set.</p></div>
-        <div class="card" style="max-width:560px"><h2>Upload</h2>
+        <div class="card" style="max-width:560px" data-popup="Upload a document"><h2>Upload</h2>
           <div class="pv-form" id="docForm" style="margin-top:10px">
             <label>Title<input name="title"></label>
             <div class="form-row">
@@ -1663,34 +1705,89 @@
   R("/admin/overview", "State Overview", {
     role: "STATE_ADMIN",
     render: async () => {
-      const [ov, ds, trends] = await Promise.all([
-        api.get("/reports/state-overview"),
-        districts(),
-        api.get("/reports/trends").catch(() => ({ series: [], districts: [] })),
+      const [d, trends] = await Promise.all([
+        api.get("/reports/state-dashboard"),
+        api.get("/reports/trends").catch(() => ({ series: [] })),
       ]);
+      const { members: m, structure: st, money: mo, attention: at, content: ct } = d;
+      const hour = new Date().getHours();
+      const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+
+      // "Needs attention": each tile links to the screen where it gets handled; zero shows as all clear.
+      const tile = (label, n, href, hint) => `<a class="dash-tile ${n ? "is-alert" : ""}" href="${href}">
+        <span>${label}</span><strong>${n}</strong><small>${n ? hint : "All clear"}</small></a>`;
+      const missing = at.districtsWithoutReport.length;
+
       const s = trends.series || [];
       const maxNew = Math.max(1, ...s.map((x) => x.newMembers));
       const maxFee = Math.max(1, ...s.map((x) => x.feesCollected));
-      const bars = (key, max, colour) =>
-        s.map((x) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px">
-          <div title="${x[key]}" style="width:70%;height:${Math.round((x[key] / max) * 90) + 2}px;background:${colour};border-radius:3px 3px 0 0"></div>
-          <small style="font-size:.6rem;color:var(--muted-soft)">${x.month.slice(5)}</small></div>`).join("");
+      const bars = (key, max, colour) => s.map((x) => `<div class="dash-bar" title="${x.month}: ${x[key]}">
+          <i style="height:${Math.round((x[key] / max) * 88) + 3}px;background:${colour}"></i><small>${x.month.slice(5)}</small></div>`).join("");
+
+      const pendingList = d.pendingMembers.length
+        ? d.pendingMembers.map((p) => `<div class="list-item"><div class="li-main"><strong>${esc(p.fullName)}</strong><small>${esc(p.unit?.name || "")} · ${esc(p.district?.name || "")} · applied ${fmtDate(p.joinedAt)}</small></div><a class="btn-ghost btn-small" href="#/admin/members?status=PENDING">Review</a></div>`).join("")
+        : '<p class="card-muted">No applications waiting.</p>';
+      const eventsList = ct.upcomingEvents.length
+        ? ct.upcomingEvents.map((e) => `<div class="list-item"><div class="li-main"><strong>${esc(e.title)}</strong><small>${fmtDateTime(e.startsAt)}${e.location ? " · " + esc(e.location) : ""}${e.district?.name ? " · " + esc(e.district.name) : ""}</small></div><span class="pill">${e._count?.rsvps || 0} going</span></div>`).join("")
+        : '<p class="card-muted">No upcoming events. Add one under News / Events / Polls.</p>';
+      const activity = d.recentActivity.length
+        ? d.recentActivity.map((a) => `<div class="list-item"><div class="li-main"><strong>${esc(titleCase(a.action))}</strong><small>${esc(a.actor?.fullName || "—")} · ${esc(titleCase(a.actor?.role || ""))} · ${fmtDateTime(a.createdAt)}</small></div></div>`).join("")
+        : '<p class="card-muted">No activity yet.</p>';
+      const distRows = d.districts.map((x) => `<tr><td>${esc(x.name)}</td><td>${x.units}</td><td>${x.members}</td><td>${x.active}</td><td>${x.pending ? `<span class="pill pill--warn">${x.pending}</span>` : "0"}</td><td>${x.reportSubmitted ? '<span class="pill pill--ok">Submitted</span>' : '<span class="pill">Not yet</span>'}</td></tr>`).join("");
+
       return `
-        <div class="pv-head"><h1>State Overview</h1></div>
-        <div class="grid grid-4">
-          <div class="stat"><span>Total members</span><strong>${ov.totalMembers}</strong></div>
-          <div class="stat"><span>Active</span><strong>${ov.activeMembers}</strong></div>
-          <div class="stat"><span>Districts</span><strong>${ov.districts}</strong></div>
-          <div class="stat"><span>Fees collected</span><strong>${money(ov.feesCollected)}</strong></div>
+        <div class="pv-head"><h1>${greet}, ${esc((me.fullName || "").split(" ")[0] || "Committee")}</h1>
+          <p>State Committee overview · ${fmtDate(d.generatedAt, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</p></div>
+
+        <h3 class="dash-h">Needs your attention</h3>
+        <div class="dash-tiles">
+          ${tile("Membership requests", at.pendingApprovals, "#/admin/members?status=PENDING", "waiting for approval")}
+          ${tile("Open feedback", at.openFeedback, "#/admin/feedback", "unanswered")}
+          ${tile("Orders to process", at.ordersToProcess, "#/admin/orders", "paid, not shipped")}
+          ${tile("Reports due", missing, "#/admin/all-reports", "districts yet to report this month")}
+          ${tile("Expiring in 30 days", at.expiringSoon, "#/admin/members?status=ACTIVE", "memberships")}
+          ${tile("Lapsed members", at.lapsedMembers, "#/admin/members?status=LAPSED", "need to renew")}
         </div>
+
+        <h3 class="dash-h">Membership</h3>
+        <div class="grid grid-4">
+          <div class="stat"><span>Total members</span><strong>${m.total}</strong></div>
+          <div class="stat"><span>Active</span><strong>${m.active}</strong></div>
+          <div class="stat"><span>New this month</span><strong>${m.newThisMonth}</strong></div>
+          <div class="stat"><span>Suspended / rejected</span><strong>${m.suspended + m.rejected}</strong></div>
+        </div>
+
+        <h3 class="dash-h">Money</h3>
+        <div class="grid grid-4">
+          <div class="stat"><span>Fees this month</span><strong>${money(mo.feesThisMonth)}</strong></div>
+          <div class="stat"><span>Fees this year</span><strong>${money(mo.feesThisYear)}</strong></div>
+          <div class="stat"><span>Sponsor money received</span><strong>${money(mo.sponsorReceived)}</strong><small class="card-muted">${mo.sponsorRequestsOpen} request${mo.sponsorRequestsOpen === 1 ? "" : "s"} open</small></div>
+          <div class="stat"><span>Store revenue</span><strong>${money(mo.storeRevenue)}</strong></div>
+        </div>
+
+        <h3 class="dash-h">Structure &amp; content</h3>
+        <div class="grid grid-4">
+          <div class="stat"><span>Districts</span><strong>${st.districts}</strong></div>
+          <div class="stat"><span>Units</span><strong>${st.units}</strong></div>
+          <div class="stat"><span>Admins (active)</span><strong>${st.admins.state + st.admins.district + st.admins.unit}</strong><small class="card-muted">${st.admins.state} state · ${st.admins.district} district · ${st.admins.unit} unit</small></div>
+          <div class="stat"><span>News · open polls</span><strong>${ct.newsPublished} · ${ct.openPolls}</strong></div>
+        </div>
+
         ${s.length ? `<div class="grid grid-2" style="margin-top:16px">
-          <div class="card"><h3>New members · last 12 months</h3><div style="display:flex;align-items:flex-end;gap:3px;height:120px;margin-top:10px">${bars("newMembers", maxNew, "rgba(212,175,55,.55)")}</div></div>
-          <div class="card"><h3>Fee collection · last 12 months</h3><div style="display:flex;align-items:flex-end;gap:3px;height:120px;margin-top:10px">${bars("feesCollected", maxFee, "rgba(47,155,97,.55)")}</div></div>
+          <div class="card"><h3>New members · last 12 months</h3><div class="dash-bars">${bars("newMembers", maxNew, "var(--text)")}</div></div>
+          <div class="card"><h3>Fee collection · last 12 months</h3><div class="dash-bars">${bars("feesCollected", maxFee, "var(--live)")}</div></div>
         </div>` : ""}
+
+        <div class="grid grid-2" style="margin-top:16px">
+          <div class="card"><div class="row-between"><h2>Pending applications</h2><a class="btn-ghost btn-small" href="#/admin/members?status=PENDING">Open</a></div><div class="list" style="margin-top:10px">${pendingList}</div></div>
+          <div class="card"><div class="row-between"><h2>Upcoming events</h2><a class="btn-ghost btn-small" href="#/admin/content">Manage</a></div><div class="list" style="margin-top:10px">${eventsList}</div></div>
+        </div>
+
         <div class="card" style="margin-top:16px"><h2>Districts</h2>
-          <div class="table-wrap"><table class="pv-table"><thead><tr><th>District</th><th>Region</th><th>Units</th><th>Members</th></tr></thead>
-          <tbody>${ds.map((d) => `<tr><td>${esc(d.name)}</td><td>${esc(d.region || "")}</td><td>${d._count?.units ?? "—"}</td><td>${d._count?.members ?? "—"}</td></tr>`).join("")}</tbody></table></div>
-        </div>`;
+          <div class="table-wrap" style="margin-top:10px"><table class="pv-table"><thead><tr><th>District</th><th>Units</th><th>Members</th><th>Active</th><th>Pending</th><th>This month's report</th></tr></thead>
+          <tbody>${distRows}</tbody></table></div></div>
+
+        <div class="card" style="margin-top:16px"><div class="row-between"><h2>Recent admin activity</h2><a class="btn-ghost btn-small" href="#/admin/roles">Full audit log</a></div><div class="list" style="margin-top:10px">${activity}</div></div>`;
     },
   });
 
@@ -1755,7 +1852,7 @@
       return `
         <div class="pv-head"><h1>Social Media</h1><p>Profiles you add here appear in "Follow AKDFA" on the home page.</p></div>
         <div class="grid grid-2">
-          <div class="card"><h2>Add a profile</h2>
+          <div class="card" data-popup="Add a profile"><h2>Add a profile</h2>
             <div class="pv-form" id="socialForm" style="margin-top:10px">
               <label>Platform<select name="platform">${platforms.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select></label>
               <label>Link<input name="url" type="url" placeholder="https://www.instagram.com/akdfa"></label>
@@ -1802,7 +1899,7 @@
       const { products } = await api.get("/store/products?all=true");
       return `
         <div class="pv-head"><h1>Store Products</h1></div>
-        <div class="card" style="max-width:560px"><h2>Add product</h2>
+        <div class="card" style="max-width:560px" data-popup="Add a product"><h2>Add product</h2>
           <div class="pv-form" id="prodForm" style="margin-top:10px">
             <label>Name<input name="name"></label>
             <label>Description<input name="description"></label>
@@ -2100,6 +2197,75 @@
     if (m) m.remove();
   }
 
+
+  /* ---------- "Add" popups ----------
+   * Add/create forms are tagged with data-popup="Button label". They start hidden; the page gets a button
+   * (in a bar under the heading, or in the card's own spot inside a tab panel) that shows the form in a popup.
+   * The popup lives inside the page view and the SAME card node is moved into it, so every existing handler
+   * and id keeps working. Pages re-render after a successful save, which closes the popup. */
+  function enhancePopups() {
+    const v = view();
+    const cards = [...v.querySelectorAll("[data-popup]")];
+    if (!cards.length) return;
+    let bar = null;
+    cards.forEach((card) => {
+      const label = card.dataset.popup;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-primary pv-add-btn";
+      btn.innerHTML = '<i class="fa-solid fa-plus"></i> ' + esc(label);
+      const panel = card.closest("[data-panel]");
+      if (panel) {
+        const spot = document.createElement("div");
+        spot.className = "pv-addbar";
+        spot.appendChild(btn);
+        card.replaceWith(spot);
+      } else {
+        if (!bar) {
+          bar = document.createElement("div");
+          bar.className = "pv-addbar";
+          const head = v.querySelector(".pv-head");
+          if (head) head.after(bar); else v.prepend(bar);
+        }
+        bar.appendChild(btn);
+        card.remove();
+      }
+      btn.addEventListener("click", () => {
+        closePopup();
+        const overlay = document.createElement("div");
+        overlay.className = "pv-popup";
+        overlay.id = "pvPopup";
+        overlay.innerHTML = '<div class="pv-popup-panel" role="dialog" aria-modal="true" aria-label="' + esc(label) + '"><button type="button" class="btn-ghost btn-small pv-popup-close" aria-label="Close">✕</button></div>';
+        const body = overlay.firstElementChild;
+        body.appendChild(card);
+        overlay.addEventListener("mousedown", (e) => { if (e.target === overlay) closePopup(); });
+        body.querySelector(".pv-popup-close").addEventListener("click", closePopup);
+        v.appendChild(overlay);
+        document.body.classList.add("pv-popup-open");
+        // After a successful save the form shows a green message: close the popup a moment later and clear the form.
+        const watcher = new MutationObserver(() => {
+          if (!body.querySelector(".pv-msg--ok")) return;
+          watcher.disconnect();
+          setTimeout(() => {
+            if (document.getElementById("pvPopup") !== overlay) return;
+            closePopup();
+            card.querySelectorAll("input:not([type=checkbox]):not([type=radio]), textarea").forEach((i) => { i.value = ""; });
+            card.querySelectorAll(".pv-msg").forEach((m) => { m.textContent = ""; m.className = "pv-msg"; });
+          }, 900);
+        });
+        watcher.observe(body, { subtree: true, childList: true, attributes: true, characterData: true });
+        const first = card.querySelector("input:not([type=hidden]):not([type=file]), textarea, select");
+        if (first) first.focus();
+      });
+    });
+  }
+  function closePopup() {
+    const o = document.getElementById("pvPopup");
+    if (o) o.remove();
+    document.body.classList.remove("pv-popup-open");
+  }
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closePopup(); });
+
   /* ================================================================
    * boot + router
    * ============================================================== */
@@ -2114,6 +2280,18 @@
   async function render() {
     const path = parseHash();
     const route = routes[path] || routes["/"];
+    // State Committee accounts are personal admin profiles, not part of the member community (feed, events, polls, feedback).
+    if (me.role !== "MEMBER" && MEMBER_ONLY_ROUTES.has(path)) {
+      view().innerHTML = '<div class="empty">The store is for regular members. Committee accounts manage it under Store Orders and Store Products.</div>';
+      $("#portalTitle").textContent = "Not available";
+      return;
+    }
+    if (me.role === "STATE_ADMIN" && path === "/") { location.replace("#/admin/overview"); return; } // no member dashboard for the State Committee
+    if (me.role === "STATE_ADMIN" && STATE_HIDDEN_ROUTES.has(path)) {
+      view().innerHTML = '<div class="empty">The State Committee doesn\'t use the member community. Use the Committee tools in the menu.</div>';
+      $("#portalTitle").textContent = "Not available";
+      return;
+    }
     if (route.role && !can(route.role)) {
       view().innerHTML = '<div class="empty">You don\'t have access to this section.</div>';
       return;
@@ -2131,6 +2309,7 @@
       view().replaceWith(fresh);
       wireGlobalActions();
       if (route.after) await route.after();
+      enhancePopups();
       fresh.focus();
     } catch (err) {
       if (err && err.status === 401) return gotoLogin();

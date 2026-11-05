@@ -8,7 +8,7 @@ body.inner::before { display: none; }
 
 /* ---------- type ---------- */
 body.inner h1, body.inner h2, body.inner h3, body.inner .section h2, body.inner .section h3 {
-  font-family: Inter, system-ui, sans-serif;
+  font-family: var(--font);
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.08;
@@ -50,13 +50,13 @@ body.inner .sponsor-slot { background: transparent; border: 1.5px dashed var(--b
 
 /* ---------- buttons & pills ---------- */
 body.inner .btn, body.inner .call-btn { border-radius: var(--pill); padding: 12px 24px; font-weight: 700; letter-spacing: 0.01em; }
-body.inner .btn-primary, body.inner .call-btn { background: var(--gold); box-shadow: none; color: #17130a; }
+body.inner .btn-primary, body.inner .call-btn { background: var(--gold); box-shadow: none; color: var(--on-accent); }
 :root[data-theme="light"] body.inner .btn-primary { color: #fff; }
 body.inner .btn-primary:hover { background: var(--gold-soft); }
 body.inner .btn-outline, body.inner .btn-ghost { background: var(--card-elevated); border: 1px solid var(--card-border); color: var(--text); }
 body.inner .filter-btn { border-radius: var(--pill); padding: 9px 18px; font-weight: 600; font-size: 0.9rem; background: transparent; border: 1px solid var(--card-border); color: var(--text); }
 body.inner .filter-btn:hover { border-color: var(--border-strong); }
-body.inner .filter-btn.is-active { background: var(--gold); color: #17130a; border-color: var(--gold); }
+body.inner .filter-btn.is-active { background: var(--gold); color: var(--on-accent); border-color: var(--gold); }
 :root[data-theme="light"] body.inner .filter-btn.is-active { color: #fff; }
 body.inner .social-icon { border: 1px solid var(--card-border); background: var(--card-elevated); color: var(--gold); }
 

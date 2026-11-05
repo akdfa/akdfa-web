@@ -3,7 +3,7 @@
 .portal-body {
   min-height: 100vh;
   background:
-    radial-gradient(circle at 12% -8%, rgba(212, 175, 55, 0.14), transparent 30%),
+    radial-gradient(circle at 12% -8%, rgba(var(--fg), 0.14), transparent 30%),
     radial-gradient(circle at 92% 4%, rgba(47, 155, 97, 0.1), transparent 26%),
     linear-gradient(180deg, var(--deep), var(--deep) 46%, var(--deep));
 }
@@ -81,8 +81,8 @@
   transition: background var(--transition), color var(--transition);
 }
 .portal-nav a i { width: 18px; text-align: center; color: var(--gold-soft); }
-.portal-nav a:hover { background: rgba(212, 175, 55, 0.08); color: var(--text); }
-.portal-nav a.is-active { background: rgba(212, 175, 55, 0.16); color: var(--text); }
+.portal-nav a:hover { background: rgba(var(--fg), 0.08); color: var(--text); }
+.portal-nav a.is-active { background: rgba(var(--fg), 0.16); color: var(--text); }
 
 .portal-sidebar-foot { padding-top: 10px; border-top: 1px solid var(--border); }
 .btn-block { width: 100%; }
@@ -176,7 +176,7 @@
   padding: 18px;
 }
 .stat span { display: block; color: var(--muted-soft); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.1em; }
-.stat strong { display: block; margin-top: 6px; font-size: 1.7rem; font-family: Inter, system-ui, sans-serif; font-weight: 800; letter-spacing: -0.02em; }
+.stat strong { display: block; margin-top: 6px; font-size: 1.7rem; font-family: var(--font); font-weight: 800; letter-spacing: -0.02em; }
 
 .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .row-between { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
@@ -253,7 +253,7 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
   background: none; border: 1px solid var(--border); color: var(--muted);
   padding: 7px 14px; border-radius: 999px; cursor: pointer; font-weight: 700; font-size: 0.82rem;
 }
-.pv-tabs button.is-active { background: rgba(212, 175, 55, 0.16); color: var(--text); border-color: var(--border-strong); }
+.pv-tabs button.is-active { background: rgba(var(--fg), 0.16); color: var(--text); border-color: var(--border-strong); }
 
 /* ---- digital membership card ------------------------------------- */
 .mcard {
@@ -261,7 +261,7 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
   border-radius: 22px;
   padding: 26px;
   color: #0b0b0b;
-  background: linear-gradient(135deg, #f2d675, #d4af37 55%, #b8912b);
+  background: linear-gradient(135deg, #ff7a45, #ff4000 55%, #b8912b);
   box-shadow: 0 30px 70px rgba(var(--deep-rgb), 0.5);
   overflow: hidden;
   max-width: 460px;
@@ -275,7 +275,7 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
 .mcard-top { display: flex; justify-content: space-between; align-items: flex-start; position: relative; z-index: 1; }
 .mcard-top img { width: 46px; height: 46px; }
 .mcard-org { font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.8rem; }
-.mcard-name { margin: 22px 0 2px; font-size: 1.5rem; font-family: Inter, system-ui, sans-serif; font-weight: 800; letter-spacing: -0.02em; position: relative; z-index: 1; }
+.mcard-name { margin: 22px 0 2px; font-size: 1.5rem; font-family: var(--font); font-weight: 800; letter-spacing: -0.02em; position: relative; z-index: 1; }
 .mcard-role { text-transform: uppercase; letter-spacing: 0.14em; font-size: 0.72rem; font-weight: 800; position: relative; z-index: 1; }
 .mcard-grid { margin-top: 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 18px; position: relative; z-index: 1; }
 .mcard-grid span { display: block; font-size: 0.64rem; text-transform: uppercase; letter-spacing: 0.12em; opacity: 0.7; }
@@ -292,10 +292,10 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
 .badge-chip i { color: var(--gold); font-size: 1.2rem; }
 
 .notif { border-left: 3px solid transparent; }
-.notif.is-unread { border-left-color: var(--gold); background: rgba(212, 175, 55, 0.06); }
+.notif.is-unread { border-left-color: var(--gold); background: rgba(var(--fg), 0.06); }
 
 .poll-bar { position: relative; background: var(--deep); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; height: 34px; }
-.poll-bar-fill { position: absolute; inset: 0 auto 0 0; background: rgba(212, 175, 55, 0.22); }
+.poll-bar-fill { position: absolute; inset: 0 auto 0 0; background: rgba(var(--fg), 0.22); }
 .poll-bar-label { position: relative; z-index: 1; display: flex; justify-content: space-between; padding: 7px 12px; font-size: 0.85rem; font-weight: 700; }
 .poll-option { cursor: pointer; }
 .poll-option.is-mine .poll-bar { border-color: var(--gold); }
@@ -319,7 +319,7 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
 .portal-topbar .theme-toggle { margin: 0 10px 0 0; }
 
 /* ================= Member app polish (matches the Figma redesign; both themes) ================= */
-.portal-view h1, .portal-view h2, .portal-view h3, .portal-topbar-title { font-family: Inter, system-ui, sans-serif; letter-spacing: -0.02em; }
+.portal-view h1, .portal-view h2, .portal-view h3, .portal-topbar-title { font-family: var(--font); letter-spacing: -0.02em; }
 .pv-head h1 { font-weight: 800; }
 .card, .list-item, .stat, .table-wrap { border-radius: 16px; }
 :root[data-theme="light"] .card, :root[data-theme="light"] .stat, :root[data-theme="light"] .list-item { box-shadow: var(--shadow-soft); }
@@ -335,23 +335,23 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
 .pv-form input[type="file"] { padding: 6px; }
 .portal-view input[type="file"]::file-selector-button {
   margin-right: 12px; padding: 7px 16px; border: 1px solid var(--border); border-radius: 999px;
-  background: var(--card); color: var(--text); font: 700 0.82rem Inter, sans-serif; cursor: pointer;
+  background: var(--card); color: var(--text); font: 700 0.82rem var(--font); cursor: pointer;
 }
 .portal-view input[type="file"]::file-selector-button:hover { border-color: var(--border-strong); }
 
 /* buttons: pill shape like the rest of the site */
 .portal-view .btn, .portal-view .btn-ghost, .portal-view .btn-small { border-radius: 999px; }
-.portal-view .btn-primary { background: var(--gold); color: #17130a; box-shadow: none; }
+.portal-view .btn-primary { background: var(--gold); color: var(--on-accent); box-shadow: none; }
 .portal-view .btn-primary:hover { background: var(--gold-soft); }
 :root[data-theme="light"] .portal-view .btn-primary { color: #fff; }
 .btn-ghost { background: var(--card-elevated); }
 
 /* status pills / tabs / polls */
 .pv-tabs button { background: var(--card); }
-.pv-tabs button.is-active { background: var(--gold); color: #17130a; border-color: var(--gold); }
+.pv-tabs button.is-active { background: var(--gold); color: var(--on-accent); border-color: var(--gold); }
 :root[data-theme="light"] .pv-tabs button.is-active { color: #fff; }
 .poll-bar { background: var(--card-elevated); border-radius: 10px; }
-.poll-bar-fill { background: rgba(212, 175, 55, 0.28); }
+.poll-bar-fill { background: rgba(var(--fg), 0.28); }
 .pill { background: var(--card-elevated); }
 
 /* tables */
@@ -399,8 +399,8 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
   background: var(--muted, #9a9a9a); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
   transition: transform 180ms ease, background 180ms ease;
 }
-.pv-switch input:checked + .pv-switch-track { background: var(--gold, #d4af37); border-color: var(--gold, #d4af37); }
-.pv-switch input:checked + .pv-switch-track::after { transform: translateX(18px); background: #17130a; }
+.pv-switch input:checked + .pv-switch-track { background: var(--gold, #ff4000); border-color: var(--gold, #ff4000); }
+.pv-switch input:checked + .pv-switch-track::after { transform: translateX(18px); background: var(--on-accent); }
 .pv-switch input:focus-visible + .pv-switch-track { outline: 2px solid var(--gold-soft, #e8c963); outline-offset: 3px; }
 .pv-switch input:disabled + .pv-switch-track { opacity: 0.5; }
 :root[data-theme="light"] .pv-switch-track { background: rgba(0, 0, 0, 0.08); }
@@ -409,3 +409,29 @@ table.pv-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; min
 /* Notifications: the preferences table needs ~440px for Topic + Push/Email/SMS, so when two columns would squeeze it,
    stack "What to notify me about" below "Recent" instead of making the table scroll sideways. */
 .notif-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+
+/* "Add" popups: the add/create forms start hidden and open from a button (see enhancePopups in js/app.js) */
+.pv-addbar { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 18px; }
+.pv-add-btn i { margin-right: 6px; font-size: 0.8em; }
+.pv-popup { position: fixed; inset: 0; z-index: 95; display: grid; place-items: center; padding: 20px; background: rgba(9, 9, 11, 0.55); backdrop-filter: blur(6px); overflow-y: auto; }
+.pv-popup-panel { position: relative; width: min(560px, 100%); max-height: calc(100vh - 40px); overflow-y: auto; border-radius: 28px; }
+.pv-popup-panel > .card { max-width: none !important; margin: 0 !important; border-radius: 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
+.pv-popup-panel > .card > h2:first-child { padding-right: 44px; }
+.pv-popup-close { position: absolute; top: 16px; right: 16px; z-index: 2; min-width: 36px; }
+body.pv-popup-open { overflow: hidden; }
+
+/* State Committee dashboard */
+.dash-h { margin: 26px 0 10px; font-size: 0.95rem; color: var(--muted-soft); font-weight: 500; letter-spacing: -0.01em; }
+.dash-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.dash-tile { display: grid; gap: 2px; padding: 16px 18px; border-radius: 22px; background: var(--card); border: 1px solid var(--border); color: var(--text); text-decoration: none; transition: border-color var(--transition), transform var(--transition); }
+.dash-tile:hover { border-color: var(--border-strong); }
+.dash-tile span { font-size: 0.85rem; color: var(--muted); }
+.dash-tile strong { font-size: 2rem; font-weight: 500; letter-spacing: -0.05em; line-height: 1.1; }
+.dash-tile small { font-size: 0.78rem; color: var(--muted-soft); }
+.dash-tile.is-alert { background: var(--text); color: var(--on-accent); border-color: var(--text); }
+.dash-tile.is-alert span, .dash-tile.is-alert small { color: inherit; opacity: 0.75; }
+.dash-bars { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin-top: 12px; }
+.dash-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
+.dash-bar i { display: block; width: 70%; border-radius: 6px 6px 2px 2px; opacity: 0.85; }
+.dash-bar small { font-size: 0.62rem; color: var(--muted-soft); }
+.stat small { display: block; margin-top: 2px; font-size: 0.75rem; }
