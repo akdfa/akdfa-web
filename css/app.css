@@ -435,3 +435,11 @@ body.pv-popup-open { overflow: hidden; }
 .dash-bar i { display: block; width: 70%; border-radius: 6px 6px 2px 2px; opacity: 0.85; }
 .dash-bar small { font-size: 0.62rem; color: var(--muted-soft); }
 .stat small { display: block; margin-top: 2px; font-size: 0.75rem; }
+
+.dash-contact { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 8px; color: var(--muted); font-size: 0.9rem; }
+.dash-contact i { margin-right: 6px; color: var(--muted-soft); }
+.dash-picker { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+.dash-picker select { min-height: 40px; width: auto; }
+
+/* dashboards: two steady columns that collapse to one on narrow screens */
+.dash-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; }

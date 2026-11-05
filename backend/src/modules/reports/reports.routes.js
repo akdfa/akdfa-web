@@ -5,6 +5,8 @@ const validate = require("../../middleware/validate");
 const { requireAuth } = require("../../middleware/auth");
 const { requireRole } = require("../../middleware/requireRole");
 const asyncHandler = require("../../utils/asyncHandler");
+const ApiError = require("../../utils/ApiError");
+const { assertCanManage, scopeOfUnit } = require("../../middleware/scope");
 
 const router = Router();
 
@@ -205,6 +207,83 @@ router.get(
         pending: districtMemberRows.filter((r) => r.districtId === d.id && r.status === "PENDING").reduce((n, r) => n + r._count._all, 0),
         reportSubmitted: reported.has(d.id),
       })),
+    });
+  })
+);
+
+// Unit committee dashboard: everything about ONE unit. A unit admin always gets their own unit; a district admin
+// gets their own unit by default and can pick any unit in their district (?unitId=). Scope is enforced server-side.
+router.get(
+  "/unit-dashboard",
+  requireAuth,
+  requireRole("UNIT_ADMIN"),
+  asyncHandler(async (req, res) => {
+    const unitId = req.auth.role === "UNIT_ADMIN" ? req.auth.unitId : req.query.unitId || req.auth.unitId;
+    const unit = await prisma.unit.findUnique({ where: { id: unitId }, include: { district: { select: { id: true, name: true, region: true } } } });
+    if (!unit) throw ApiError.notFound("Unit not found");
+    assertCanManage(req.auth, scopeOfUnit(unit), "You can only view your own unit or district");
+
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const yearStart = new Date(now.getFullYear(), 0, 1);
+    const in30 = new Date(now.getTime() + 30 * 86400000);
+    const inUnit = { unitId: unit.id };
+    const unitTeam = { unitId: unit.id };
+
+    const [
+      statusRows, newThisMonth, expiringSoon, admins, pendingMembers, recentMembers, roster,
+      feesYear, feesMonth, teams, upcomingMatches, recentResults, trials, events, openFeedback, feedbackList, siblings,
+    ] = await Promise.all([
+      prisma.member.groupBy({ by: ["status"], where: inUnit, _count: { _all: true } }),
+      prisma.member.count({ where: { ...inUnit, joinedAt: { gte: monthStart } } }),
+      prisma.member.count({ where: { ...inUnit, status: "ACTIVE", membershipExpiresAt: { gte: now, lte: in30 } } }),
+      prisma.member.findMany({ where: { ...inUnit, status: "ACTIVE", role: { not: "MEMBER" } }, orderBy: { fullName: "asc" }, select: { id: true, fullName: true, role: true, memberNumber: true } }),
+      prisma.member.findMany({ where: { ...inUnit, status: "PENDING" }, orderBy: { joinedAt: "asc" }, take: 8, select: { id: true, fullName: true, memberNumber: true, joinedAt: true } }),
+      prisma.member.findMany({ where: { ...inUnit, status: "ACTIVE" }, orderBy: { joinedAt: "desc" }, take: 5, select: { id: true, fullName: true, memberNumber: true, joinedAt: true } }),
+      prisma.member.findMany({ where: { ...inUnit, status: { in: ["ACTIVE", "LAPSED", "SUSPENDED"] } }, orderBy: { fullName: "asc" }, take: 12, select: { id: true, fullName: true, memberNumber: true, status: true, role: true, joinedAt: true, membershipExpiresAt: true } }),
+      prisma.membershipFee.aggregate({ _sum: { amount: true }, _count: { _all: true }, where: { status: "SUCCESS", paidAt: { gte: yearStart }, member: inUnit } }),
+      prisma.membershipFee.aggregate({ _sum: { amount: true }, where: { status: "SUCCESS", paidAt: { gte: monthStart }, member: inUnit } }),
+      prisma.team.findMany({ where: unitTeam, orderBy: { name: "asc" }, select: { id: true, name: true, season: true, captain: { select: { fullName: true } }, _count: { select: { players: true } } } }),
+      prisma.match.findMany({
+        where: { status: { in: ["SCHEDULED", "LIVE"] }, scheduledAt: { gte: new Date(now.getTime() - 3 * 3600000) }, OR: [{ homeTeam: unitTeam }, { awayTeam: unitTeam }] },
+        orderBy: { scheduledAt: "asc" }, take: 5,
+        select: { id: true, scheduledAt: true, venue: true, status: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } },
+      }),
+      prisma.match.findMany({
+        where: { status: "COMPLETED", OR: [{ homeTeam: unitTeam }, { awayTeam: unitTeam }] },
+        orderBy: { scheduledAt: "desc" }, take: 3,
+        select: { id: true, scheduledAt: true, resultSummary: true, homeScore: true, awayScore: true, homeTeam: { select: { name: true } }, awayTeam: { select: { name: true } } },
+      }),
+      prisma.trial.findMany({
+        where: { team: unitTeam, scheduledAt: { gte: now } }, orderBy: { scheduledAt: "asc" }, take: 4,
+        select: { id: true, scheduledAt: true, location: true, team: { select: { name: true } }, _count: { select: { applications: true } } },
+      }),
+      prisma.event.findMany({
+        where: { status: "APPROVED", startsAt: { gte: now }, OR: [{ unitId: unit.id }, { districtId: unit.districtId, unitId: null }, { scope: "STATE" }] },
+        orderBy: { startsAt: "asc" }, take: 5,
+        select: { id: true, title: true, type: true, startsAt: true, location: true, scope: true, _count: { select: { rsvps: true } } },
+      }),
+      prisma.feedback.count({ where: { unitId: unit.id, status: "OPEN" } }),
+      prisma.feedback.findMany({ where: { unitId: unit.id, status: "OPEN" }, orderBy: { createdAt: "desc" }, take: 4, select: { id: true, subject: true, createdAt: true, author: { select: { fullName: true } } } }),
+      // other units in the district, for the district admin's unit picker
+      req.auth.role === "UNIT_ADMIN" ? Promise.resolve([]) : prisma.unit.findMany({ where: { districtId: unit.districtId, status: "APPROVED" }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    ]);
+
+    const n = (st) => statusRows.filter((r) => r.status === st).reduce((t, r) => t + r._count._all, 0);
+    const counts = { active: n("ACTIVE"), pending: n("PENDING"), lapsed: n("LAPSED"), suspended: n("SUSPENDED"), rejected: n("REJECTED") };
+    counts.total = counts.active + counts.pending + counts.lapsed + counts.suspended + counts.rejected;
+
+    res.json({
+      generatedAt: now,
+      unit: { id: unit.id, name: unit.name, status: unit.status, address: unit.address, contactEmail: unit.contactEmail, contactPhone: unit.contactPhone, establishedOn: unit.establishedOn, district: unit.district },
+      units: siblings,
+      admins,
+      members: { ...counts, newThisMonth, expiringSoon },
+      money: { feesThisYear: Number(feesYear._sum.amount || 0), feesPaidCount: feesYear._count._all, feesThisMonth: Number(feesMonth._sum.amount || 0), renewalsDue: counts.lapsed + expiringSoon },
+      pendingMembers, recentMembers, roster,
+      cricket: { teams, upcomingMatches, recentResults, trials },
+      events,
+      feedback: { open: openFeedback, items: feedbackList },
     });
   })
 );

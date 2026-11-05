@@ -72,6 +72,7 @@ router.get(
       prisma.match.findMany({
         where: {
           status: "COMPLETED",
+          scope: "STATE", // district-level matches are for that district's members only, never the public page
           OR: [
             { homeTeam: { unit: { districtId: district.id } } },
             { awayTeam: { unit: { districtId: district.id } } },

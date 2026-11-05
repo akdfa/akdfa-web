@@ -83,7 +83,7 @@ router.get(
       where: { id: req.params.id, createdBy: { role: "STATE_ADMIN" } },
       include: {
         rsvps: true,
-        matches: { include: { homeTeam: true, awayTeam: true } },
+        matches: { where: { scope: "STATE" }, include: { homeTeam: true, awayTeam: true } }, // public page: state-level matches only
         district: { select: { name: true } },
         charityReport: { include: { submittedBy: { select: { fullName: true } } } },
       },

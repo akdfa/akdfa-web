@@ -131,19 +131,19 @@
     { group: "Overview", role: "STATE_ADMIN", items: [
       ["#/admin/overview", "Dashboard", "fa-gauge-high", "STATE_ADMIN"],
     ]},
-    { group: "Membership", hideForState: true, items: [
+    { group: "Membership", hideForState: true, adminGroup: "Overview", adminOnly: ["#/"], items: [
       ["#/", "Dashboard", "fa-gauge-high"],
       ["#/card", "Digital Card", "fa-id-card"],
       ["#/profile", "Profile & Badges", "fa-user"],
       ["#/membership", "Membership Fee", "fa-receipt"],
     ]},
-    { group: "Community", stateGroup: "Account", stateOnly: ["#/notifications", "#/account"], items: [
+    { group: "Community", adminGroup: "Account", stateOnly: ["#/notifications", "#/account"], adminOnly: ["#/account"], items: [
       ["#/feed", "News Feed", "fa-newspaper"],
       ["#/events", "Events", "fa-calendar-days"],
       ["#/polls", "Polls", "fa-square-poll-vertical"],
       ["#/feedback", "Feedback", "fa-comment-dots"],
       ["#/notifications", "Notifications", "fa-bell"],
-      ["#/account", "Change password", "fa-key", "STATE_ADMIN"],
+      ["#/account", "Change password", "fa-key", "UNIT_ADMIN"],
     ]},
     { group: "Cricket", items: [
       ["#/cricket", "Cricket Hub", "fa-baseball"],
@@ -180,8 +180,13 @@
     const nav = $("#portalNav");
     const isState = me.role === "STATE_ADMIN";
     nav.innerHTML = NAV.filter((g) => (!g.role || can(g.role)) && !(g.hideForState && isState) && !(g.onlyMember && me.role !== "MEMBER"))
-      // State Committee: the Community group shrinks to just Notifications, under the label "Account".
-      .map((g) => (isState && g.stateOnly ? { ...g, group: g.stateGroup || g.group, items: g.items.filter((it) => g.stateOnly.includes(it[0])) } : g))
+      // Committee accounts are personal admin profiles, not part of the member community: Membership shrinks to the
+      // dashboard, and Community shrinks to "Account" (State keeps Notifications; every admin gets Change password).
+      .map((g) => {
+        if (me.role === "MEMBER") return g;
+        const keep = isState ? g.stateOnly || g.adminOnly : g.adminOnly;
+        return keep ? { ...g, group: g.adminGroup || g.group, items: g.items.filter((it) => keep.includes(it[0])) } : g;
+      })
       .map((g) => {
         const items = g.items
           .filter((it) => !it[3] || can(it[3]))
@@ -207,8 +212,70 @@
   const R = (path, title, opts) => (routes[path] = Object.assign({ title }, opts));
 
   /* ---------- Dashboard ---------- */
+  /* ---------- Unit dashboard (unit + district committee home): everything about one unit ---------- */
+  async function unitDashboardHtml() {
+    const q = currentQuery();
+    const d = await api.get("/reports/unit-dashboard" + (q.unitId ? "?unitId=" + encodeURIComponent(q.unitId) : ""));
+    const { unit, members: m, money: mo, cricket: cr, feedback: fb } = d;
+    const tile = (label, n, href, hint) => `<a class="dash-tile ${n ? "is-alert" : ""}" href="${href}"><span>${label}</span><strong>${n}</strong><small>${n ? hint : "All clear"}</small></a>`;
+    const empty = (t) => `<p class="card-muted">${t}</p>`;
+    const row = (title, sub, right) => `<div class="list-item"><div class="li-main"><strong>${esc(title)}</strong><small>${sub}</small></div>${right || ""}</div>`;
+    const picker = d.units.length > 1
+      ? `<label class="dash-picker">Unit <select id="unitPick">${d.units.map((u) => `<option value="${u.id}" ${u.id === unit.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></label>` : "";
+    const contact = [unit.contactPhone && `<span><i class="fa-solid fa-phone"></i> ${esc(unit.contactPhone)}</span>`, unit.contactEmail && `<span><i class="fa-solid fa-envelope"></i> ${esc(unit.contactEmail)}</span>`, unit.address && `<span><i class="fa-solid fa-location-dot"></i> ${esc(unit.address)}</span>`].filter(Boolean).join("");
+    const pending = d.pendingMembers.length ? d.pendingMembers.map((p) => row(p.fullName, `${esc(p.memberNumber)} · applied ${fmtDate(p.joinedAt)}`, `<a class="btn-ghost btn-small" href="#/admin/members?status=PENDING">Review</a>`)).join("") : empty("No applications waiting.");
+    const roster = d.roster.length ? `<div class="table-wrap" style="margin-top:10px"><table class="pv-table"><thead><tr><th>Member</th><th>No.</th><th>Role</th><th>Status</th><th>Valid till</th></tr></thead><tbody>${d.roster.map((r) => `<tr><td>${esc(r.fullName)}</td><td>${esc(r.memberNumber)}</td><td>${esc(titleCase(r.role))}</td><td><span class="pill ${r.status === "ACTIVE" ? "pill--ok" : "pill--warn"}">${esc(titleCase(r.status))}</span></td><td>${fmtDate(r.membershipExpiresAt)}</td></tr>`).join("")}</tbody></table></div>` : empty("No members yet.");
+    const teams = cr.teams.length ? cr.teams.map((t) => row(t.name, `Season ${esc(t.season)} · ${t._count.players} player${t._count.players === 1 ? "" : "s"} · Captain: ${esc(t.captain?.fullName || "—")}`)).join("") : empty("No teams yet.");
+    const matches = cr.upcomingMatches.length ? cr.upcomingMatches.map((x) => row(`${x.homeTeam.name} vs ${x.awayTeam.name}`, `${fmtDateTime(x.scheduledAt)}${x.venue ? " · " + esc(x.venue) : ""}`, x.status === "LIVE" ? '<span class="pill pill--ok">Live</span>' : "")).join("") : empty("No upcoming matches.");
+    const results = cr.recentResults.length ? cr.recentResults.map((x) => row(`${x.homeTeam.name} ${esc(x.homeScore || "")} – ${esc(x.awayScore || "")} ${x.awayTeam.name}`, esc(x.resultSummary || fmtDate(x.scheduledAt)))).join("") : empty("No results yet.");
+    const trials = cr.trials.length ? cr.trials.map((t) => row(`${t.team.name} trial`, `${fmtDateTime(t.scheduledAt)}${t.location ? " · " + esc(t.location) : ""}`, `<span class="pill">${t._count.applications} applied</span>`)).join("") : empty("No upcoming trials.");
+    const events = d.events.length ? d.events.map((e) => row(e.title, `${fmtDateTime(e.startsAt)}${e.location ? " · " + esc(e.location) : ""} · ${esc(titleCase(e.scope))}`, `<span class="pill">${e._count.rsvps} going</span>`)).join("") : empty("No upcoming events.");
+    const feedback = fb.items.length ? fb.items.map((f) => row(f.subject, `${esc(f.author?.fullName || "")} · ${fmtDate(f.createdAt)}`, `<a class="btn-ghost btn-small" href="#/admin/feedback">Reply</a>`)).join("") : empty("Nothing waiting for a reply.");
+    return `
+      <div class="pv-head"><div class="row-between"><h1>${esc(unit.name)}</h1>${picker}</div>
+        <p>${esc(unit.district?.name || "")}${unit.district?.region ? " · " + esc(unit.district.region) : ""}${unit.establishedOn ? " · est. " + fmtDate(unit.establishedOn, { year: "numeric" }) : ""} · unit dashboard</p>
+        ${contact ? `<div class="dash-contact">${contact}</div>` : ""}</div>
+
+      <h3 class="dash-h">Needs your attention</h3>
+      <div class="dash-tiles">
+        ${tile("Membership requests", m.pending, "#/admin/members?status=PENDING", "waiting for approval")}
+        ${tile("Open feedback", fb.open, "#/admin/feedback", "unanswered")}
+        ${tile("Renewals due", mo.renewalsDue, "#/admin/members?status=LAPSED", "lapsed or expiring in 30 days")}
+        ${tile("Suspended", m.suspended, "#/admin/members?status=SUSPENDED", "members")}
+      </div>
+
+      <h3 class="dash-h">Membership</h3>
+      <div class="grid grid-4">
+        <div class="stat"><span>Total members</span><strong>${m.total}</strong></div>
+        <div class="stat"><span>Active</span><strong>${m.active}</strong></div>
+        <div class="stat"><span>New this month</span><strong>${m.newThisMonth}</strong></div>
+        <div class="stat"><span>Fees this year</span><strong>${money(mo.feesThisYear)}</strong><small class="card-muted">${money(mo.feesThisMonth)} this month · ${mo.feesPaidCount} paid</small></div>
+      </div>
+
+      <div class="grid dash-2" style="margin-top:16px">
+        <div class="card"><div class="row-between"><h2>Pending applications</h2><a class="btn-ghost btn-small" href="#/admin/members?status=PENDING">Open</a></div><div class="list" style="margin-top:10px">${pending}</div></div>
+        <div class="card"><h2>Unit committee</h2><div class="list" style="margin-top:10px">${d.admins.length ? d.admins.map((a) => row(a.fullName, `${esc(titleCase(a.role))} · ${esc(a.memberNumber)}`)).join("") : empty("No admins assigned yet.")}</div></div>
+      </div>
+
+      <div class="card" style="margin-top:16px"><div class="row-between"><h2>Members</h2><a class="btn-ghost btn-small" href="#/admin/members?status=ACTIVE">Open full list</a></div>${roster}</div>
+
+      <h3 class="dash-h">Cricket</h3>
+      <div class="grid dash-2">
+        <div class="card"><div class="row-between"><h2>Teams</h2><a class="btn-ghost btn-small" href="#/admin/cricket">Manage</a></div><div class="list" style="margin-top:10px">${teams}</div></div>
+        <div class="card"><h2>Upcoming matches</h2><div class="list" style="margin-top:10px">${matches}</div></div>
+        <div class="card"><h2>Recent results</h2><div class="list" style="margin-top:10px">${results}</div></div>
+        <div class="card"><h2>Trials</h2><div class="list" style="margin-top:10px">${trials}</div></div>
+      </div>
+
+      <div class="grid dash-2" style="margin-top:16px">
+        <div class="card"><h2>Upcoming events</h2><div class="list" style="margin-top:10px">${events}</div></div>
+        <div class="card"><div class="row-between"><h2>Feedback inbox</h2><a class="btn-ghost btn-small" href="#/admin/feedback">Open</a></div><div class="list" style="margin-top:10px">${feedback}</div></div>
+      </div>`;
+  }
+
   R("/", "Dashboard", {
     render: async () => {
+      if (me.role === "UNIT_ADMIN" || me.role === "DISTRICT_ADMIN") return unitDashboardHtml();
       let d;
       try {
         d = await api.get("/members/me/dashboard");
@@ -322,6 +389,11 @@
     },
   });
 
+  routes["/"].after = () => {
+    const pick = $("#unitPick");
+    if (pick) pick.onchange = () => { location.hash = "#/?unitId=" + encodeURIComponent(pick.value); };
+  };
+
   /* ---------- Feed ---------- */
   R("/feed", "News Feed", {
     render: async () => {
@@ -427,23 +499,39 @@
   /* ---------- Cricket hub ---------- */
   R("/cricket", "Cricket Hub", {
     render: async () => {
-      const [{ teams }, { matches }, { trials }] = await Promise.all([
+      const [{ teams }, { matches }, { trials }, { tournaments }] = await Promise.all([
         api.get("/cricket/teams"),
         api.get("/cricket/matches"),
         api.get("/cricket/trials"),
+        api.get("/cricket/tournaments").catch(() => ({ tournaments: [] })), // your own unit's tournaments
       ]);
+      const tourDetails = (await Promise.all(tournaments.slice(0, 6).map((t) => api.get(`/cricket/tournaments/${t.id}`).catch(() => null)))).filter(Boolean);
+      const tourPanel = tourDetails.length
+        ? tourDetails.map(({ tournament: t, matches: ms }) => `<div class="card" style="margin-bottom:14px"><h2>${esc(t.title)}</h2>
+            <small class="card-muted">${esc(t.unit?.name || "")} · ${fmtDate(t.startsAt)}${t.endsAt ? " – " + fmtDate(t.endsAt) : ""}${t.location ? " · " + esc(t.location) : ""}</small>
+            ${t.description ? `<p class="card-muted" style="margin-top:6px">${esc(t.description)}</p>` : ""}
+            <div class="list" style="margin-top:10px">${ms.length ? ms.map(matchRow).join("") : '<p class="card-muted">Fixtures will appear here.</p>'}</div></div>`).join("")
+        : '<div class="empty">No tournaments in your unit yet.</div>';
       const upcoming = matches.filter((m) => new Date(m.scheduledAt) >= Date.now() || m.status === "SCHEDULED").slice(0, 8);
       const recent = matches.filter((m) => m.status === "COMPLETED").slice(0, 6);
       const openTrials = trials.filter((t) => new Date(t.scheduledAt) >= Date.now());
       return `
         <div class="pv-head"><h1>Cricket Hub</h1><p>Teams, fixtures, results and trials across AKDFA.</p></div>
+        ${can("UNIT_ADMIN") ? `<div class="pv-addbar">
+          <a class="btn btn-primary pv-add-btn" href="#/admin/cricket?add=match"><i class="fa-solid fa-plus"></i> Add a match</a>
+          <a class="btn btn-primary pv-add-btn" href="#/admin/cricket?add=team"><i class="fa-solid fa-plus"></i> Add a team</a>
+          ${can("DISTRICT_ADMIN") ? '<a class="btn btn-primary pv-add-btn" href="#/admin/cricket?add=tournament"><i class="fa-solid fa-plus"></i> Add a tournament</a>' : ""}
+          <a class="btn btn-ghost pv-add-btn" href="#/admin/cricket"><i class="fa-solid fa-sliders"></i> Manage cricket</a>
+        </div>` : ""}
         <div class="pv-tabs">
           <button class="is-active" data-tab="teams">Teams</button>
+          <button data-tab="tournaments">Tournaments</button>
           <button data-tab="fixtures">Fixtures</button>
           <button data-tab="results">Results</button>
           <button data-tab="trials">Trials</button>
         </div>
         <div data-panel="teams">${teams.length ? `<div class="grid grid-2">${teams.map(teamCard).join("")}</div>` : '<div class="empty">No teams registered yet.</div>'}</div>
+        <div data-panel="tournaments" hidden>${tourPanel}</div>
         <div data-panel="fixtures" hidden>${upcoming.length ? `<div class="list">${upcoming.map(matchRow).join("")}</div>` : '<div class="empty">No upcoming matches.</div>'}</div>
         <div data-panel="results" hidden>${recent.length ? `<div class="list">${recent.map(matchRow).join("")}</div>` : '<div class="empty">No results posted.</div>'}</div>
         <div data-panel="trials" hidden>${openTrials.length ? `<div class="list">${openTrials.map(trialRow).join("")}</div>` : '<div class="empty">No open trials.</div>'}</div>`;
@@ -464,7 +552,7 @@
   }
   function matchRow(m) {
     return `<div class="list-item"><div class="li-main">
-      <strong>${esc(m.homeTeam?.name || "TBD")} vs ${esc(m.awayTeam?.name || "TBD")}</strong>
+      <strong>${esc(m.homeTeam?.name || "TBD")} vs ${esc(m.awayTeam?.name || "TBD")}${m.scope ? ` <span class="pill">${m.scope === "STATE" ? "State" : "District"}</span>` : ""}</strong>
       <small>${fmtDateTime(m.scheduledAt)}${m.venue ? " · " + esc(m.venue) : ""}${m.resultSummary ? " · " + esc(m.resultSummary) : ""}</small>
       </div>
       ${m.status === "SCHEDULED" ? `<button class="btn-ghost btn-small" data-act="predict" data-id="${m.id}" data-home="${m.homeTeamId}" data-away="${m.awayTeamId}" data-hn="${esc(m.homeTeam?.name)}" data-an="${esc(m.awayTeam?.name)}">Predict</button>`
@@ -773,7 +861,7 @@
 
   /* ---------- Account (State Committee: change password, since they have no member Profile page) ---------- */
   R("/account", "Change password", {
-    role: "STATE_ADMIN",
+    role: "UNIT_ADMIN",
     render: async () => `
       <div class="pv-head"><h1>Change password</h1><p>Signs you out on your other devices.</p></div>
       <div class="card" style="max-width:420px"><h2>Change password</h2>
@@ -1314,19 +1402,41 @@
   });
 
   /* ---------- Manage cricket ---------- */
+  let _cricketTeams = [];
   R("/admin/cricket", "Manage Cricket", {
     role: "UNIT_ADMIN",
     render: async () => {
-      const [{ teams }, { units }, { members }] = await Promise.all([
+      const canTour = can("DISTRICT_ADMIN");
+      const [{ teams }, { units }, { members }, { tournaments }] = await Promise.all([
         api.get("/cricket/teams"),
         api.get("/units?status=ALL"),
         api.get("/members?status=ACTIVE").catch(() => ({ members: [] })),
+        api.get(canTour ? "/cricket/tournaments?all=1" : "/cricket/tournaments").catch(() => ({ tournaments: [] })),
       ]);
+      _cricketTeams = teams;
+      const tourUnits = units.filter((u) => u.status === "APPROVED" && (can("STATE_ADMIN") || u.districtId === me.districtId));
+      const tourList = tournaments.length
+        ? tournaments.map((t) => `<div class="list-item"><div class="li-main"><strong>${esc(t.title)}</strong>
+            <small>${esc(t.unit?.name || "")} · ${fmtDate(t.startsAt)}${t.endsAt ? " – " + fmtDate(t.endsAt) : ""}${t.location ? " · " + esc(t.location) : ""} · ${t._count?.matches || 0} fixture${t._count?.matches === 1 ? "" : "s"}</small></div>
+            <div class="row"><button class="btn-ghost btn-small" data-tour="fixtures" data-id="${t.id}">Fixtures</button>${canTour ? `<button class="btn-ghost btn-small btn-danger" data-tour="delete" data-id="${t.id}" data-name="${esc(t.title)}">Delete</button>` : ""}</div></div>`).join("")
+        : `<p class="card-muted">No tournaments yet.${canTour ? " Use “Add a tournament” to create one inside a unit." : ""}</p>`;
+      const tourOpts = ['<option value="">— not part of a tournament —</option>'].concat(tournaments.map((t) => `<option value="${t.id}">${esc(t.title)} (${esc(t.unit?.name || "")})</option>`)).join("");
       const memberOpts = members.map((m) => `<option value="${m.id}">${esc(m.fullName)} (${esc(m.memberNumber)})</option>`).join("");
       return `
         <div class="pv-head"><h1>Manage Cricket</h1></div>
+        ${canTour ? `<div class="card" data-popup="Add a tournament" data-popup-key="tournament"><h2>New tournament</h2>
+          <p class="card-muted">A tournament runs inside one unit. Add the unit's teams, then schedule fixtures into it.</p>
+          <div class="pv-form" id="tourForm" style="margin-top:10px">
+            <label>Unit<select name="unitId">${tourUnits.map((u) => `<option value="${u.id}" ${u.id === me.unitId ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></label>
+            <label>Tournament name<input name="title" placeholder="e.g. Ernakulam Premier Cup"></label>
+            <label>Description<input name="description"></label>
+            <div class="form-row"><label>Starts<input type="datetime-local" name="startsAt"></label><label>Ends (optional)<input type="datetime-local" name="endsAt"></label></div>
+            <label>Location<input name="location"></label>
+            <button class="btn btn-primary" data-tour="create">Create tournament</button><span class="pv-msg" id="tourMsg"></span>
+          </div></div>` : ""}
+        <div class="card" style="margin-bottom:16px"><h2>Tournaments</h2><div class="list" style="margin-top:10px">${tourList}</div></div>
         <div class="grid grid-2">
-          <div class="card"><h2>Register team</h2>
+          <div class="card" data-popup="Add a team" data-popup-key="team"><h2>Register team</h2>
             <div class="pv-form" id="teamForm" style="margin-top:10px">
               <label>Unit<select name="unitId">${units.map((u) => `<option value="${u.id}" ${u.id === me.unitId ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></label>
               <label>Team name<input name="name"></label>
@@ -1335,10 +1445,15 @@
               <button class="btn btn-primary" data-act="createTeam">Create</button><span class="pv-msg" id="teamMsg"></span>
             </div>
           </div>
-          <div class="card"><h2>Schedule match</h2>
+          <div class="card" data-popup="Add a match" data-popup-key="match"><h2>Schedule match</h2>
             <div class="pv-form" id="matchForm" style="margin-top:10px">
               <div class="form-row"><label>Home<select name="homeTeamId">${teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select></label>
               <label>Away<select name="awayTeamId">${teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select></label></div>
+              ${can("STATE_ADMIN")
+                ? `<label>Level<select name="scope"><option value="DISTRICT">District — only members of the host team's district</option><option value="STATE">State — everyone</option></select></label>`
+                : `<input type="hidden" name="scope" value="DISTRICT"><p class="card-muted" style="margin:0">Level: <strong>District</strong> — visible to members of your district. State-level matches are scheduled by the State Committee.</p>`}
+              <label>Tournament<select name="eventId">${tourOpts}</select></label>
+              <p class="card-muted" style="margin:0">Matches inside a tournament are always district-level.</p>
               <div class="form-row"><label>When<input type="datetime-local" name="scheduledAt"></label><label>Venue<input name="venue"></label></div>
               <button class="btn btn-primary" data-act="createMatch">Schedule</button><span class="pv-msg" id="matchMsg"></span>
             </div>
@@ -1351,7 +1466,7 @@
             <button class="btn-ghost btn-small" data-act="addPlayer" data-id="${t.id}">Add</button>
             <button class="btn-ghost btn-small" data-act="viewRoster" data-id="${t.id}" data-name="${esc(t.name)}">Roster</button></div></div>`).join("") || '<p class="card-muted">No teams.</p>'}</div>
         </div>
-        <div class="card" style="margin-top:16px"><h2>Post a result</h2>
+        <div class="card" style="margin-top:16px" data-popup="Post a result" data-popup-key="result"><h2>Post a result</h2>
           <div class="pv-form" id="resultForm" style="margin-top:10px">
             <label>Match<select name="matchId" id="resMatch"><option value="">Loading…</option></select></label>
             <div class="form-row"><label>Home score<input name="homeScore"></label><label>Away score<input name="awayScore"></label></div>
@@ -1361,7 +1476,7 @@
             <button class="btn btn-primary" data-act="postResult">Save result</button><span class="pv-msg" id="resMsg"></span>
           </div>
         </div>
-        <div class="card" style="margin-top:16px" data-popup="Create a trial"><h2>Create trial</h2>
+        <div class="card" style="margin-top:16px" data-popup="Create a trial" data-popup-key="trial"><h2>Create trial</h2>
           <div class="pv-form" id="trialForm" style="margin-top:10px">
             <label>Team<select name="teamId">${teams.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select></label>
             <div class="form-row"><label>When<input type="datetime-local" name="scheduledAt"></label><label>Location<input name="location"></label></div>
@@ -1399,6 +1514,62 @@
           .join("");
       };
       refreshTrials();
+      // Tournaments: create / delete / view + add fixtures. (Uses data-tour so the generic data-act handler below ignores it.)
+      const openFixtures = async (id) => {
+        const { tournament: t, matches } = await api.get(`/cricket/tournaments/${id}`);
+        const unitTeams = (_cricketTeams || []).filter((x) => x.unitId === t.unitId);
+        const opts = unitTeams.map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join("");
+        const rows = matches.length
+          ? matches.map((m) => `<div class="list-item"><div class="li-main"><strong>${esc(m.homeTeam.name)} vs ${esc(m.awayTeam.name)}</strong><small>${fmtDateTime(m.scheduledAt)}${m.venue ? " · " + esc(m.venue) : ""}${m.status === "COMPLETED" ? " · " + esc(m.resultSummary || `${m.homeScore || ""} – ${m.awayScore || ""}`) : ""}</small></div><span class="pill">${esc(titleCase(m.status))}</span></div>`).join("")
+          : '<p class="card-muted">No fixtures yet.</p>';
+        const addForm = unitTeams.length >= 2
+          ? `<h3 style="margin-top:16px">Add a fixture</h3><div class="pv-form" id="fixForm" style="margin-top:8px">
+              <div class="form-row"><label>Home<select name="homeTeamId">${opts}</select></label><label>Away<select name="awayTeamId">${opts}</select></label></div>
+              <div class="form-row"><label>When<input type="datetime-local" name="scheduledAt"></label><label>Venue<input name="venue" value="${esc(t.location || "")}"></label></div>
+              <button class="btn btn-primary" id="fixGo">Add fixture</button><span class="pv-msg" id="fixMsg"></span></div>`
+          : `<p class="card-muted" style="margin-top:12px">${esc(t.unit?.name || "This unit")} needs at least two teams to schedule fixtures. Register teams below first.</p>`;
+        openModal(t.title, `<small class="card-muted">${esc(t.unit?.name || "")} · ${fmtDate(t.startsAt)}</small><div class="list" style="margin-top:10px">${rows}</div>${addForm}`, (wrap) => {
+          const go = wrap.querySelector("#fixGo");
+          if (!go) return;
+          const away = wrap.querySelector('#fixForm [name="awayTeamId"]');
+          if (away && away.options.length > 1) away.selectedIndex = 1; // don't default both sides to the same team
+          go.addEventListener("click", async () => {
+            const d = readForm(wrap.querySelector("#fixForm"));
+            if (!d.scheduledAt) return setMsgIn(wrap, "fixMsg", "Pick a date and time.", false);
+            busy(go, true, "Adding…");
+            try {
+              await api.post("/cricket/matches", { ...d, eventId: t.id });
+              toast("Fixture added", "ok");
+              await openFixtures(t.id);
+            } catch (err) { setMsgIn(wrap, "fixMsg", err.message, false); busy(go, false); }
+          });
+        });
+      };
+      const setMsgIn = (root, id, text, ok) => { const el = root.querySelector("#" + id); if (el) { el.textContent = text; el.className = "pv-msg " + (ok ? "pv-msg--ok" : "pv-msg--error"); } };
+      view().addEventListener("click", async (e) => {
+        const t = e.target.closest("[data-tour]");
+        if (!t) return;
+        const act = t.dataset.tour;
+        try {
+          if (act === "create") {
+            const d = readForm($("#tourForm"));
+            if (!d.title || !d.startsAt || !d.unitId) return setMsg("tourMsg", "Unit, name and start time are required.", false);
+            busy(t, true, "Creating…");
+            await api.post("/cricket/tournaments", d);
+            setMsg("tourMsg", "Tournament created.", true);
+            setTimeout(render, 700);
+          } else if (act === "fixtures") {
+            await openFixtures(t.dataset.id);
+          } else if (act === "delete") {
+            if (!confirm(`Delete “${t.dataset.name}”? Its matches are kept but no longer belong to a tournament.`)) return;
+            await api.del(`/cricket/tournaments/${t.dataset.id}`);
+            toast("Tournament deleted", "ok");
+            render();
+          }
+        } catch (err) {
+          if (act === "create") setMsg("tourMsg", err.message, false); else toast(err.message, "error");
+        } finally { if (act === "create") busy(t, false); }
+      });
       view().addEventListener("change", async (e) => {
         const s = e.target.closest('[data-act="trialAppStatus"]');
         if (!s || s.value === "APPLIED") return;
@@ -1773,12 +1944,12 @@
           <div class="stat"><span>News · open polls</span><strong>${ct.newsPublished} · ${ct.openPolls}</strong></div>
         </div>
 
-        ${s.length ? `<div class="grid grid-2" style="margin-top:16px">
+        ${s.length ? `<div class="grid dash-2" style="margin-top:16px">
           <div class="card"><h3>New members · last 12 months</h3><div class="dash-bars">${bars("newMembers", maxNew, "var(--text)")}</div></div>
           <div class="card"><h3>Fee collection · last 12 months</h3><div class="dash-bars">${bars("feesCollected", maxFee, "var(--live)")}</div></div>
         </div>` : ""}
 
-        <div class="grid grid-2" style="margin-top:16px">
+        <div class="grid dash-2" style="margin-top:16px">
           <div class="card"><div class="row-between"><h2>Pending applications</h2><a class="btn-ghost btn-small" href="#/admin/members?status=PENDING">Open</a></div><div class="list" style="margin-top:10px">${pendingList}</div></div>
           <div class="card"><div class="row-between"><h2>Upcoming events</h2><a class="btn-ghost btn-small" href="#/admin/content">Manage</a></div><div class="list" style="margin-top:10px">${eventsList}</div></div>
         </div>
@@ -2230,6 +2401,7 @@
         bar.appendChild(btn);
         card.remove();
       }
+      if (card.dataset.popupKey && currentQuery().add === card.dataset.popupKey) setTimeout(() => btn.click(), 0); // e.g. #/admin/cricket?add=match
       btn.addEventListener("click", () => {
         closePopup();
         const overlay = document.createElement("div");
@@ -2287,8 +2459,8 @@
       return;
     }
     if (me.role === "STATE_ADMIN" && path === "/") { location.replace("#/admin/overview"); return; } // no member dashboard for the State Committee
-    if (me.role === "STATE_ADMIN" && STATE_HIDDEN_ROUTES.has(path)) {
-      view().innerHTML = '<div class="empty">The State Committee doesn\'t use the member community. Use the Committee tools in the menu.</div>';
+    if (me.role !== "MEMBER" && STATE_HIDDEN_ROUTES.has(path)) {
+      view().innerHTML = '<div class="empty">Committee accounts don\'t use the member community. Use the Committee tools in the menu.</div>';
       $("#portalTitle").textContent = "Not available";
       return;
     }

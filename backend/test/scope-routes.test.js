@@ -222,3 +222,60 @@ test("requireRole uses the live role: a demoted or suspended admin is refused de
     prisma.member.findFirst = orig;
   }
 });
+
+/* ---------------- cricket tournaments (inside a unit) ---------------- */
+test("tournaments: district admins create them only in their own district's units", async () => {
+  stub("unit.findUnique", async ({ where }) => ({ id: where.id, districtId: where.id === "U9" ? "D2" : "D1", status: "APPROVED" }));
+  stub("event.create", async ({ data }) => ({ id: "t1", ...data }));
+  const body = { unitId: "U1", title: "Home Cup", startsAt: "2026-12-01T10:00:00Z" };
+  assert.equal((await call("POST", "/cricket/tournaments", { as: district1, body })).status, 201);
+  assert.equal((await call("POST", "/cricket/tournaments", { as: district1, body: { ...body, unitId: "U9" } })).status, 403, "other district");
+  assert.equal((await call("POST", "/cricket/tournaments", { as: unit1, body })).status, 403, "unit admin cannot create");
+  assert.equal((await call("POST", "/cricket/tournaments", { as: member1, body })).status, 403, "member cannot create");
+  assert.equal((await call("POST", "/cricket/tournaments", { as: state, body: { ...body, unitId: "U9" } })).status, 201, "State may anywhere");
+  const data = called("event.create")[0].args[0].data;
+  assert.equal(data.type, "TOURNAMENT");
+  assert.equal(data.scope, "UNIT");
+  assert.equal(data.unitId, "U1");
+  assert.equal(data.districtId, "D1", "district comes from the unit, not the request");
+});
+
+test("tournaments: members see their own unit's, not other units'", async () => {
+  stub("event.findMany", async () => []);
+  stub("unit.findUnique", async () => ({ id: "U1B", districtId: "D1", status: "APPROVED" }));
+  assert.equal((await call("GET", "/cricket/tournaments", { as: member1 })).status, 200);
+  assert.equal(called("event.findMany")[0].args[0].where.unitId, "U1", "defaults to the caller's unit");
+  assert.equal((await call("GET", "/cricket/tournaments?unitId=U1B", { as: member1 })).status, 403, "member cannot browse another unit");
+  assert.equal((await call("GET", "/cricket/tournaments?unitId=U1B", { as: district1 })).status, 200, "district admin can");
+});
+
+/* ---------------- match level: district vs state ---------------- */
+test("matches: a district-level match is visible only to that district; state-level to everyone", async () => {
+  stub("match.findMany", async () => []);
+  await call("GET", "/cricket/matches"); // anonymous
+  await call("GET", "/cricket/matches", { as: member1 }); // a member of district D1
+  await call("GET", "/cricket/matches", { as: state });
+  const where = (i) => called("match.findMany")[i].args[0].where.AND[0];
+  assert.deepEqual(where(0), { scope: "STATE" }, "the public sees state-level only");
+  assert.deepEqual(where(1), { OR: [{ scope: "STATE" }, { scope: "DISTRICT", districtId: "D1" }] }, "a member also sees their own district's");
+  assert.deepEqual(where(2), {}, "the State Committee sees everything");
+
+  stub("match.findUnique", async () => ({ id: "m1", scope: "DISTRICT", districtId: "D2", homeTeam: {}, awayTeam: {}, playerStats: [], _count: {} }));
+  assert.equal((await call("GET", "/cricket/matches/m1")).status, 404, "anonymous cannot open another district's match");
+  assert.equal((await call("GET", "/cricket/matches/m1", { as: member1 })).status, 404, "a D1 member cannot open a D2 match");
+  assert.equal((await call("GET", "/cricket/matches/m1", { as: state })).status, 200);
+});
+
+test("matches: only the State Committee schedules state-level matches; others are district-level", async () => {
+  stub("team.findUnique", async ({ where }) => ({ id: where.id, unitId: "U1", unit: { districtId: "D1" } }));
+  stub("match.create", async ({ data }) => ({ id: "m1", ...data }));
+  const body = { homeTeamId: "T1", awayTeamId: "T2", scheduledAt: "2026-12-01T10:00:00Z" };
+  assert.equal((await call("POST", "/cricket/matches", { as: district1, body })).status, 201);
+  assert.equal((await call("POST", "/cricket/matches", { as: district1, body: { ...body, scope: "STATE" } })).status, 403, "district admin cannot make it state-level");
+  assert.equal((await call("POST", "/cricket/matches", { as: unit1, body: { ...body, scope: "STATE" } })).status, 403);
+  assert.equal((await call("POST", "/cricket/matches", { as: state, body: { ...body, scope: "STATE" } })).status, 201);
+  const [first, second] = called("match.create").map((c) => c.args[0].data);
+  assert.equal(first.scope, "DISTRICT", "defaults to district-level");
+  assert.equal(first.districtId, "D1", "district comes from the host team's unit");
+  assert.equal(second.scope, "STATE");
+});

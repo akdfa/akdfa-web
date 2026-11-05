@@ -57,6 +57,12 @@ enum RsvpStatus {
   NOT_GOING
 }
 
+// Who may see a match: DISTRICT = members of the host team's district only, STATE = everyone (incl. the public site).
+enum MatchScope {
+  DISTRICT
+  STATE
+}
+
 enum MatchStatus {
   SCHEDULED
   LIVE
@@ -525,6 +531,8 @@ model Match {
   venue         String?
   scheduledAt   DateTime
   status        MatchStatus @default(SCHEDULED)
+  scope         MatchScope  @default(STATE)
+  districtId    String? // host team's district; used to limit DISTRICT-level matches
   resultSummary String? // e.g. "Kochi Unit won by 5 wickets"
   homeScore     String?
   awayScore     String?
@@ -538,6 +546,7 @@ model Match {
   @@index([homeTeamId])
   @@index([awayTeamId])
   @@index([scheduledAt])
+  @@index([scope, districtId])
   @@map("matches")
 }
 
