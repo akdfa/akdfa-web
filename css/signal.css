@@ -24,7 +24,8 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 body::before, body.portal::before, body::after { display: none !important; }
-main, header, footer, .portal-shell, .portal-sidebar, .portal-main { position: relative; z-index: 1; }
+main, header, footer, .portal-shell, .portal-main { position: relative; z-index: 1; }
+/* (.portal-sidebar is positioned in its own rules below: relative on desktop, a fixed slide-out drawer on phones/tablets) */
 ::selection { background: var(--text); color: var(--bg); }
 
 /* ---------- type ---------- */
@@ -255,11 +256,8 @@ body.inner .masonry-grid { gap: 14px; }
 .quick-links a { font-weight: 500; letter-spacing: -0.03em; }
 
 /* ---------- member app: floating dark profile-style sidebar ---------- */
-.portal-shell { grid-template-columns: 296px 1fr; }
+@media (min-width: 961px) { .portal-shell { grid-template-columns: 296px 1fr; } }
 .portal-sidebar {
-  position: sticky; top: 12px; align-self: start;
-  height: calc(100vh - 24px);
-  margin: 12px 0 12px 12px;
   padding: 18px 14px;
   border: 0;
   border-radius: 32px;
@@ -362,12 +360,19 @@ body.inner .cta-card .btn-outline, body.inner .cta-card .btn-ghost { background:
    no visible scrollbar. Now it grows with its content and scrolls with the page; "Sign out" sits at the end. */
 @media (min-width: 961px) {
   .portal-sidebar {
-    position: relative; top: auto;
+    position: relative; top: auto; align-self: start;
     height: auto;
     min-height: calc(100vh - 24px);
+    margin: 12px 0 12px 12px;
   }
   .portal-nav { overflow: visible; flex: 1 1 auto; }
 }
 
 /* checkbox + text rows inside forms ("Publish immediately", "Show on the public sponsors page", ...) */
 .pv-form label.row, .demo-form label.row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+
+/* phones/tablets: the sidebar is the slide-out drawer from app.css; just round its free edge */
+@media (max-width: 960px) {
+  .portal-sidebar { border-radius: 0 28px 28px 0; }
+  .portal-topbar { margin: 8px 8px 0; }
+}
