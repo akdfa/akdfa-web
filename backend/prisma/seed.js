@@ -241,15 +241,6 @@ async function seedDemo(admin) {
     });
   }
 
-  // Sponsors
-  for (const s of [
-    { name: "Kerala Sports Co.", tier: "GOLD", isPublic: true, website: "https://example.com" },
-    { name: "Backwater Foods", tier: "SILVER", isPublic: true, districtId: ekm.id },
-    { name: "Local Well-wisher", tier: "COMMUNITY", isPublic: false, districtId: ekm.id },
-  ]) {
-    if (!(await prisma.sponsor.findFirst({ where: { name: s.name } }))) await prisma.sponsor.create({ data: s });
-  }
-
   // Charity event + report
   let charityEvent = await prisma.event.findFirst({ where: { title: "Ernakulam Blood Donation Drive" } });
   if (charityEvent && !(await prisma.charityReport.findUnique({ where: { eventId: charityEvent.id } }))) {
@@ -263,7 +254,7 @@ async function seedDemo(admin) {
     });
   }
 
-  console.log("Demo data: 6 members (1 pending), 2 teams, 2 matches, 1 poll, 3 sponsors, 1 charity report.");
+  console.log("Demo data: 6 members (1 pending), 2 teams, 2 matches, 1 poll, 1 charity report.");
   console.log("Demo member login: akhil.demo@akdfa.org / member-demo-2026  (district admin: renish.demo@akdfa.org)");
 }
 

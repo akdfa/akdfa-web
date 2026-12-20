@@ -14,7 +14,7 @@ const app = express();
 if (env.trustProxy) app.set("trust proxy", env.trustProxy);
 
 // When this server also serves the website, allow exactly what the pages load:
-// inline page scripts, cdnjs (Font Awesome, QR), Google Fonts, Razorpay checkout.
+// inline page scripts, cdnjs (Font Awesome, QR), Google Fonts, YouTube embeds, Razorpay checkout.
 const siteCsp = {
   useDefaults: true,
   directives: {
@@ -24,7 +24,7 @@ const siteCsp = {
     "font-src": ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com", "data:"],
     "img-src": ["'self'", "data:", "blob:", "https:"],
     "connect-src": ["'self'", "https://*.razorpay.com"],
-    "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com"],
+    "frame-src": ["https://api.razorpay.com", "https://checkout.razorpay.com", "https://www.youtube-nocookie.com", "https://www.youtube.com"],
     "object-src": ["'none'"],
     "upgrade-insecure-requests": env.publicBaseUrl.startsWith("https:") ? [] : null,
   },
@@ -120,6 +120,16 @@ if (env.serveSite) {
     if (/^\/[\w-]+$/.test(p)) p += ".html"; // /login → /login.html
     if (p.includes("..") || !FILE.test(p)) return next();
     res.sendFile(p.slice(1), { root: siteRoot, dotfiles: "deny", maxAge: p.endsWith(".html") ? 0 : "1h" }, (err) => err && next());
+  });
+}
+
+// Branded 404 page for browser navigations (not for /api or asset requests).
+if (env.serveSite) {
+  const siteRoot = path.resolve(__dirname, "..", "..");
+  app.use((req, res, next) => {
+    if ((req.method !== "GET" && req.method !== "HEAD") || req.path.startsWith("/api/")) return next();
+    if (!req.accepts(["html", "json"]) || req.accepts(["json", "html"]) === "json") return next();
+    res.status(404).sendFile("404.html", { root: siteRoot, dotfiles: "deny" }, (err) => err && next());
   });
 }
 

@@ -46,7 +46,8 @@
   document.querySelectorAll("[data-video]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const f = document.createElement("iframe");
-      f.src = `https://www.youtube.com/embed/${btn.dataset.video}?autoplay=1&rel=0&modestbranding=1`;
+      f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(btn.dataset.video)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`;
+      f.referrerPolicy = "strict-origin-when-cross-origin"; // YouTube refuses embeds that send no referrer
       f.allow = "autoplay; encrypted-media; picture-in-picture; fullscreen";
       f.allowFullscreen = true;
       f.title = btn.getAttribute("aria-label") || "Video";

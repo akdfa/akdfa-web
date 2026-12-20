@@ -546,8 +546,3 @@ eventFilterButtons.forEach((button) => {
   });
 });
 
-document.querySelectorAll(".demo-alert").forEach((button) => {
-  button.addEventListener("click", () => {
-    alert("Detailed page will be updated soon.");
-  });
-});

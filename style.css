@@ -1,3 +1,8 @@
+/* Satoshi (Fontshare, free licence) — self-hosted so it never depends on a third-party CDN */
+@font-face { font-family: 'Satoshi'; src: url('assets/fonts/satoshi-400.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Satoshi'; src: url('assets/fonts/satoshi-500.woff2') format('woff2'); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Satoshi'; src: url('assets/fonts/satoshi-700.woff2') format('woff2'); font-weight: 700; font-style: normal; font-display: swap; }
+
 :root {
   color-scheme: dark;
   --font: Satoshi, "Inter Tight", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -2434,3 +2439,8 @@ body #units .unit-browser-header h3 {
 /* Author `display` rules (e.g. .demo-form { display: grid }) beat the browser's built-in [hidden] rule, which made
    hidden forms (like "Forgot your password?" on the login page) show anyway. Make `hidden` always win. */
 [hidden] { display: none !important; }
+
+/* Inline form validation (js/validate.js) */
+.field-error { display: block; margin-top: 6px; color: #f87171; font-size: .8rem; font-weight: 500; line-height: 1.3; }
+:root[data-theme="light"] .field-error { color: #dc2626; }
+.is-invalid, .demo-form .is-invalid, .newsletter-form .is-invalid { border-color: #f87171 !important; }
