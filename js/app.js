@@ -77,6 +77,7 @@
     root.querySelectorAll("[name]").forEach((i) => {
       if (i.type === "checkbox") out[i.name] = i.checked;
       else if (i.type === "number") out[i.name] = i.value === "" ? undefined : Number(i.value);
+      else if (i.type === "password") out[i.name] = i.value || undefined; // spaces in a password count
       else out[i.name] = i.value.trim() === "" ? undefined : i.value.trim();
     });
     return out;
@@ -2506,16 +2507,47 @@
   }
 
   function gotoLogin() {
+    // Drop the dead session first: login.html sends anyone with a saved session straight back here.
+    if (api) api.session.clear();
+    $("#portalShell").hidden = true;
     location.replace("login.html");
   }
+
+  // The session may be fine but the server isn't answering: say so instead of signing out.
+  function showBootError(err) {
+    $("#portalBoot").innerHTML = `<div class="empty" role="alert">
+      <p>Couldn't open the portal.<br><small>${esc(err.message || err)}</small></p>
+      <button class="btn btn-primary" type="button" id="bootRetry">Try again</button>
+      <button class="btn btn-outline" type="button" id="bootSignOut">Sign out</button>
+    </div>`;
+    $("#bootRetry").onclick = () => location.reload();
+    $("#bootSignOut").onclick = signOut;
+  }
+
+  async function signOut(e) {
+    if (e && e.currentTarget) e.currentTarget.disabled = true;
+    $("#portalShell").hidden = true;
+    await api.logout();
+    gotoLogin();
+  }
+
+  // Signed out in another tab, or this page came back from the Back button after signing out.
+  window.addEventListener("storage", (e) => {
+    if ((e.key === "akdfa.access" || e.key === null) && !api.isLoggedIn()) gotoLogin();
+  });
+  window.addEventListener("pageshow", (e) => {
+    if (e.persisted && !api.isLoggedIn()) gotoLogin();
+  });
 
   async function boot() {
     if (!api || !api.isLoggedIn()) return gotoLogin();
     try {
       me = await api.me();
-    } catch (e) {
-      return gotoLogin();
+    } catch (err) {
+      // 401 = session no longer valid, 404 = the account is gone. Anything else is a server/network problem.
+      return err.status === 401 || err.status === 404 ? gotoLogin() : showBootError(err);
     }
+    if (!api.isLoggedIn()) return gotoLogin();
     $("#portalBoot").remove();
     $("#portalShell").hidden = false;
     buildNav();
@@ -2524,10 +2556,6 @@
     setInterval(refreshBell, 60000);
 
     // Sign out from the sidebar or the top bar.
-    const signOut = async () => {
-      await api.logout();
-      gotoLogin();
-    };
     $("#logoutBtn").onclick = signOut;
     $("#topLogoutBtn").onclick = signOut;
     $("#portalMenuToggle").onclick = () => {

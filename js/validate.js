@@ -21,7 +21,7 @@
 
   function check(el, form) {
     if (el.disabled || el.type === "hidden" || el.type === "submit") return "";
-    const v = (el.value || "").trim();
+    const v = el.type === "password" ? el.value : (el.value || "").trim(); // spaces in a password count
     const label = labelOf(el);
     if (el.required && !v) return el.tagName === "SELECT" ? `Please choose ${label.toLowerCase()}.` : `${label} is required.`;
     if (!v) return "";
@@ -80,8 +80,11 @@
   function live(e) {
     const el = e.target;
     if (!(el instanceof HTMLElement) || !el.form || !el.form.hasAttribute("novalidate")) return;
-    if (e.type === "input" && !el.classList.contains("is-invalid")) return;
-    show(el, check(el, el.form));
+    if (e.type !== "input" || el.classList.contains("is-invalid")) show(el, check(el, el.form));
+    if (el.name === "password") {
+      const confirm = el.form.querySelector('[name="confirm"]');
+      if (confirm && confirm.value) show(confirm, check(confirm, el.form));
+    }
   }
   document.addEventListener("input", live);
   document.addEventListener("change", live);

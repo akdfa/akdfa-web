@@ -64,22 +64,47 @@
     }
   }
 
+  const UNREACHABLE = "Cannot reach the AKDFA server. Please check your connection and try again.";
+
+  // Tell the server to drop a refresh token. Best effort; never throws.
+  function revoke(refreshToken) {
+    return fetch(API + "/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+      keepalive: true, // survives the page navigating away
+    }).catch(() => {});
+  }
+
   let refreshing = null;
 
   async function tryRefresh() {
-    if (!store.refresh) return false;
+    const used = store.refresh;
+    if (!used) return false;
     if (!refreshing) {
       refreshing = fetch(API + "/auth/refresh", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken: store.refresh }),
+        body: JSON.stringify({ refreshToken: used }),
       })
-        .then((r) => (r.ok ? r.json() : Promise.reject(r)))
-        .then((data) => {
-          store.set(data);
-          return true;
-        })
-        .catch(() => {
+        .catch(() => { throw new ApiError(0, UNREACHABLE); })
+        .then(async (r) => {
+          if (r.ok) {
+            const data = await r.json();
+            if (store.refresh !== used) {
+              // Signed out (or signed in again) while this was in flight: drop the new tokens.
+              revoke(data.refreshToken);
+              return !!store.access;
+            }
+            store.set(data);
+            return true;
+          }
+          if (r.status !== 400 && r.status !== 401) {
+            // Server trouble or rate limiting says nothing about the login, so keep it.
+            throw new ApiError(r.status, "The AKDFA server is having trouble. Please try again shortly.");
+          }
+          // Another tab may have rotated the token first; if so, carry on with its tokens.
+          if (store.refresh && store.refresh !== used) return true;
           store.clear();
           return false;
         })
@@ -101,7 +126,7 @@
         body: isForm ? body : body != null ? JSON.stringify(body) : undefined,
       });
     } catch (netErr) {
-      throw new ApiError(0, "Cannot reach the AKDFA server. Is the API running?");
+      throw new ApiError(0, UNREACHABLE);
     }
 
     if (res.status === 401 && auth && retry && store.refresh) {
@@ -160,14 +185,14 @@
       return request("/auth/register", { method: "POST", body: payload, auth: false });
     },
     async logout() {
-      try {
-        if (store.refresh) await request("/auth/logout", { method: "POST", body: { refreshToken: store.refresh }, auth: false });
-      } catch (_) {}
+      // Local sign-out first, so it works even when the server is slow or down.
+      const refreshToken = store.refresh;
       store.clear();
+      if (refreshToken) await Promise.race([revoke(refreshToken), new Promise((done) => setTimeout(done, 1500))]);
     },
     async me() {
       const { member } = await request("/auth/me");
-      store.set({ member });
+      if (store.access) store.set({ member }); // not if they signed out meanwhile
       return member;
     },
     async upload(file) {

@@ -29,7 +29,8 @@
   };
   const fields = (form) => {
     const out = {};
-    new FormData(form).forEach((v, k) => { out[k] = typeof v === "string" ? v.trim() : v; });
+    // Everything is trimmed except passwords, where spaces count.
+    new FormData(form).forEach((v, k) => { out[k] = typeof v === "string" && k !== "password" ? v.trim() : v; });
     return out;
   };
 
@@ -221,7 +222,14 @@
       const f = fields(loginForm);
       busy(loginForm, true);
       try {
-        await api.login(f.email, f.password);
+        try {
+          await api.login(f.email, f.password);
+        } catch (err) {
+          // Passwords chosen on the join form used to be saved without outer spaces.
+          const trimmed = f.password.trim();
+          if (err.status !== 401 || trimmed === f.password) throw err;
+          await api.login(f.email, trimmed);
+        }
         setMsg(msg, "Signed in — taking you to your AKDFA portal…", true);
         location.href = "app.html";
       } catch (err) {
