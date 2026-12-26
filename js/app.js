@@ -2523,10 +2523,13 @@
     refreshBell();
     setInterval(refreshBell, 60000);
 
-    $("#logoutBtn").onclick = async () => {
+    // Sign out from the sidebar or the top bar.
+    const signOut = async () => {
       await api.logout();
       gotoLogin();
     };
+    $("#logoutBtn").onclick = signOut;
+    $("#topLogoutBtn").onclick = signOut;
     $("#portalMenuToggle").onclick = () => {
       const open = $("#portalShell").classList.toggle("nav-open");
       $("#portalScrim").hidden = !open;
